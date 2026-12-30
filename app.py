@@ -18,8 +18,9 @@ from historico import INTERVALO, AbaHistorico
 from jogos import AbaJogos
 from placa import LeitorDaGpu
 from processos import LeitorDeProcessos
+from sobreposicao import Sobreposicao
 
-VERSAO = "1.3.0"
+VERSAO = "1.4.0"
 ROXO = "#7c3aed"
 ROXO_ESCURO = "#6d28d9"
 CARTAO = "#26262e"
@@ -164,94 +165,8 @@ leitor_gpu.ler(leitor.nomes)
 psutil.cpu_percent()
 historico = AbaHistorico(aba_historico, ROXO, ROXO_ESCURO)
 
-# ----- Janela que aparece no jogo -----
-sobreposicao = tk.Toplevel(janela)
-sobreposicao.overrideredirect(True)
-sobreposicao.attributes("-topmost", True)
-sobreposicao.configure(bg="black")
-sobreposicao.attributes("-transparentcolor", "black")
-sobreposicao.withdraw()
-
-
-def criar_linha():
-    return tk.Label(sobreposicao, text="--", font=("Segoe UI", 14, "bold"), bg="black", fg="white")
-
-
-linha_cpu = criar_linha()
-linha_gpu = criar_linha()
-linha_ram = criar_linha()
-
-
-def posicionar():
-    sobreposicao.update_idletasks()
-    x = 20
-    y = 20
-    if "direita" in canto:
-        x = sobreposicao.winfo_screenwidth() - sobreposicao.winfo_reqwidth() - 20
-    if "Embaixo" in canto:
-        y = sobreposicao.winfo_screenheight() - sobreposicao.winfo_reqheight() - 20
-    sobreposicao.geometry(f"+{x}+{y}")
-
-
-def aplicar():
-    for linha, chave in [(linha_cpu, chave_cpu), (linha_gpu, chave_gpu), (linha_ram, chave_ram)]:
-        linha.pack_forget()
-        if chave.get():
-            linha.pack(anchor="w")
-    if chave_mostrar.get():
-        sobreposicao.deiconify()
-    else:
-        sobreposicao.withdraw()
-    posicionar()
-
-
-# ----- Aba Sobreposição: opções -----
-def criar_chave(texto):
-    chave = ctk.CTkSwitch(aba_sobreposicao, text=texto, command=aplicar, font=("Segoe UI", 14), text_color="white", progress_color=ROXO)
-    chave.pack(anchor="w", padx=6, pady=8)
-    return chave
-
-
-chave_mostrar = criar_chave("Mostrar no jogo")
-
-ctk.CTkLabel(aba_sobreposicao, text="O que mostrar", font=("Segoe UI", 13), text_color="gray").pack(anchor="w", padx=6, pady=(16, 0))
-chave_cpu = criar_chave("Temperatura da CPU")
-chave_gpu = criar_chave("Temperatura da GPU")
-chave_ram = criar_chave("RAM em uso")
-chave_cpu.select()
-chave_gpu.select()
-
-ctk.CTkLabel(aba_sobreposicao, text="Clique no canto da tela", font=("Segoe UI", 13), text_color="gray").pack(anchor="w", padx=6, pady=(16, 4))
-tela = ctk.CTkFrame(aba_sobreposicao, width=320, height=180, fg_color="#0c0c0f", border_width=3, border_color="#3f3f4a", corner_radius=10)
-tela.pack(anchor="w", padx=6)
-tela.pack_propagate(False)
-
-canto = "Em cima, esquerda"
-botoes_canto = {}
-
-
-def escolher_canto(nome):
-    global canto
-    canto = nome
-    for outro, botao in botoes_canto.items():
-        if outro == nome:
-            botao.configure(fg_color=ROXO, text="Aqui")
-        else:
-            botao.configure(fg_color=CARTAO, text="")
-    aplicar()
-
-
-def criar_canto(nome, x, y, lado):
-    botao = ctk.CTkButton(tela, text="", width=80, height=42, corner_radius=6, fg_color=CARTAO, hover_color=ROXO_ESCURO, command=lambda: escolher_canto(nome))
-    botao.place(relx=x, rely=y, anchor=lado)
-    botoes_canto[nome] = botao
-
-
-criar_canto("Em cima, esquerda", 0.04, 0.07, "nw")
-criar_canto("Em cima, direita", 0.96, 0.07, "ne")
-criar_canto("Embaixo, esquerda", 0.04, 0.93, "sw")
-criar_canto("Embaixo, direita", 0.96, 0.93, "se")
-escolher_canto(canto)
+# ----- Sobreposição -----
+sobreposicao = Sobreposicao(janela, aba_sobreposicao, ROXO, ROXO_ESCURO)
 
 
 # ----- Trocar de aba -----
@@ -324,11 +239,11 @@ def atualizar():
     sensores.Update()
     ram = psutil.virtual_memory().percent
     valor_ram.configure(text=f"{ram:.0f}%")
-    linha_ram.configure(text=f"RAM: {ram:.0f}%")
+    sobreposicao.linha_ram.configure(text=f"RAM: {ram:.0f}%")
     temperatura_cpu = ler_temperatura(cpu, NOMES_CPU)
-    mostrar_temperatura("CPU", valor_cpu, linha_cpu, temperatura_cpu)
+    mostrar_temperatura("CPU", valor_cpu, sobreposicao.linha_cpu, temperatura_cpu)
     temperatura_gpu = ler_temperatura(gpu, NOMES_GPU)
-    mostrar_temperatura("GPU", valor_gpu, linha_gpu, temperatura_gpu)
+    mostrar_temperatura("GPU", valor_gpu, sobreposicao.linha_gpu, temperatura_gpu)
     programas_cpu = leitor.ler()
     programas_gpu = leitor_gpu.ler(leitor.nomes)
     historico.guardar(temperatura_cpu, temperatura_gpu, psutil.cpu_percent(), leitor_gpu.uso_total, programas_cpu, programas_gpu)
@@ -336,7 +251,7 @@ def atualizar():
         aviso.pack(fill="x", padx=6, pady=(16, 0))
     else:
         aviso.pack_forget()
-    posicionar()
+    sobreposicao.posicionar()
     janela.after(INTERVALO * 1000, atualizar)
 
 
