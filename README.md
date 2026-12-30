@@ -1,0 +1,26 @@
+# Monitor de Hardware
+
+App gratuito para Windows que mostra a temperatura do processador e da placa de vídeo e o uso de memória, com sobreposição para ver durante o jogo.
+
+## Como usar
+
+1. Baixe o `MonitorHardware.exe` na página de [Releases](https://github.com/uKiRao/MonitorHardware/releases/latest).
+2. Abra e aceite o pedido de administrador, que é necessário para ler os sensores.
+3. Para ver a temperatura do processador, instale o driver gratuito [PawnIO](https://pawnio.eu/).
+
+O app não tem assinatura digital, então o Windows pode mostrar um aviso na primeira vez. Quando sai uma versão nova, aparece um botão **Atualizar** no menu.
+
+A sobreposição funciona com o jogo em janela sem bordas.
+
+## Rodar pelo código
+
+```
+python -m pip install -r requirements.txt
+python app.py
+```
+
+## Feito com
+
+- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0), pela biblioteca [HardwareMonitor](https://github.com/snip3rnick/PyHardwareMonitor) (BSD-3-Clause)
+- [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter), [psutil](https://github.com/giampaolo/psutil), [Pillow](https://github.com/python-pillow/Pillow)
+- [pystray](https://github.com/moses-palmer/pystray) (LGPL-3.0)

@@ -1,0 +1,6 @@
+customtkinter==6.0.0
+HardwareMonitor==1.2.1
+pillow==13.0.0
+psutil==7.2.2
+pyinstaller==6.22.3
+pystray==0.19.5

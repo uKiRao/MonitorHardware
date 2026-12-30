@@ -1,0 +1,13 @@
+# gerado pelo PyInstaller
+build/
+dist/
+*.spec
+__pycache__/
+
+# configuração do VS Code
+.vscode/
+
+# arquivos de estudo
+hardware.py
+interface.py
+janela.py
