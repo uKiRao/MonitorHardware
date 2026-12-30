@@ -14,8 +14,10 @@ from HardwareMonitor.Util import OpenComputer
 from PIL import Image
 
 import atualizador
+from historico import INTERVALO, AbaHistorico
+from processos import LeitorDeProcessos
 
-VERSAO = "1.0.1"
+VERSAO = "1.1.0"
 ROXO = "#7c3aed"
 ROXO_ESCURO = "#6d28d9"
 CARTAO = "#26262e"
@@ -100,6 +102,7 @@ titulo.pack(anchor="w", padx=30, pady=25)
 
 # ----- Abas -----
 aba_inicio = ctk.CTkFrame(conteudo, fg_color="transparent")
+aba_historico = ctk.CTkFrame(conteudo, fg_color="transparent")
 aba_sobreposicao = ctk.CTkFrame(conteudo, fg_color="transparent")
 aba_jogos = ctk.CTkFrame(conteudo, fg_color="transparent")
 aba_desempenho = ctk.CTkFrame(conteudo, fg_color="transparent")
@@ -151,6 +154,12 @@ ctk.CTkButton(aviso, text="Abrir site do driver", command=abrir_site_driver, fg_
 botao_diagnostico = ctk.CTkButton(aba_inicio, text="Copiar diagnóstico", command=copiar_diagnostico, fg_color=CARTAO, hover_color=ROXO)
 botao_diagnostico.pack(side="bottom", anchor="w", padx=6, pady=16)
 ctk.CTkLabel(menu, text=f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", font=("Segoe UI", 11), text_color="gray", justify="left").pack(side="bottom", anchor="w", padx=16, pady=12)
+
+# ----- Aba Histórico -----
+leitor = LeitorDeProcessos()
+leitor.ler()  # a primeira leitura só serve de ponto de partida
+psutil.cpu_percent()
+historico = AbaHistorico(aba_historico, ROXO, ROXO_ESCURO)
 
 # ----- Janela que aparece no jogo -----
 sobreposicao = tk.Toplevel(janela)
@@ -245,16 +254,21 @@ escolher_canto(canto)
 # ----- Trocar de aba -----
 def trocar_aba(texto, aba, botao):
     titulo.configure(text=texto)
-    for outra in [aba_inicio, aba_sobreposicao, aba_jogos, aba_desempenho]:
+    for outra in [aba_inicio, aba_historico, aba_sobreposicao, aba_jogos, aba_desempenho]:
         outra.pack_forget()
     aba.pack(fill="x", padx=24)
-    for outro in [botao_inicio, botao_sobreposicao, botao_jogos, botao_desempenho]:
+    for outro in [botao_inicio, botao_historico, botao_sobreposicao, botao_jogos, botao_desempenho]:
         outro.configure(fg_color="transparent")
     botao.configure(fg_color=ROXO)
 
 
 def abrir_inicio():
     trocar_aba("Início", aba_inicio, botao_inicio)
+
+
+def abrir_historico():
+    trocar_aba("Histórico", aba_historico, botao_historico)
+    historico.desenhar()
 
 
 def abrir_sobreposicao():
@@ -277,6 +291,7 @@ def criar_botao(texto, comando):
 
 
 botao_inicio = criar_botao("Início", abrir_inicio)
+botao_historico = criar_botao("Histórico", abrir_historico)
 botao_sobreposicao = criar_botao("Sobreposição", abrir_sobreposicao)
 botao_jogos = criar_botao("Jogos", abrir_jogos)
 botao_desempenho = criar_botao("Desempenho", abrir_desempenho)
@@ -309,13 +324,15 @@ def atualizar():
     linha_ram.configure(text=f"RAM: {ram:.0f}%")
     temperatura_cpu = ler_temperatura(cpu, NOMES_CPU)
     mostrar_temperatura("CPU", valor_cpu, linha_cpu, temperatura_cpu)
-    mostrar_temperatura("GPU", valor_gpu, linha_gpu, ler_temperatura(gpu, NOMES_GPU))
+    temperatura_gpu = ler_temperatura(gpu, NOMES_GPU)
+    mostrar_temperatura("GPU", valor_gpu, linha_gpu, temperatura_gpu)
+    historico.guardar(temperatura_cpu, temperatura_gpu, psutil.cpu_percent(), leitor.ler())
     if temperatura_cpu is None:
         aviso.pack(fill="x", padx=6, pady=(16, 0))
     else:
         aviso.pack_forget()
     posicionar()
-    janela.after(2000, atualizar)
+    janela.after(INTERVALO * 1000, atualizar)
 
 
 # ----- Recados de outras partes do app -----
