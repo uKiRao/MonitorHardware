@@ -15,9 +15,10 @@ from PIL import Image
 
 import atualizador
 from historico import INTERVALO, AbaHistorico
+from placa import LeitorDaGpu
 from processos import LeitorDeProcessos
 
-VERSAO = "1.1.0"
+VERSAO = "1.2.0"
 ROXO = "#7c3aed"
 ROXO_ESCURO = "#6d28d9"
 CARTAO = "#26262e"
@@ -158,6 +159,8 @@ ctk.CTkLabel(menu, text=f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor",
 # ----- Aba Histórico -----
 leitor = LeitorDeProcessos()
 leitor.ler()  # a primeira leitura só serve de ponto de partida
+leitor_gpu = LeitorDaGpu()
+leitor_gpu.ler(leitor.nomes)
 psutil.cpu_percent()
 historico = AbaHistorico(aba_historico, ROXO, ROXO_ESCURO)
 
@@ -326,7 +329,9 @@ def atualizar():
     mostrar_temperatura("CPU", valor_cpu, linha_cpu, temperatura_cpu)
     temperatura_gpu = ler_temperatura(gpu, NOMES_GPU)
     mostrar_temperatura("GPU", valor_gpu, linha_gpu, temperatura_gpu)
-    historico.guardar(temperatura_cpu, temperatura_gpu, psutil.cpu_percent(), leitor.ler())
+    programas_cpu = leitor.ler()
+    programas_gpu = leitor_gpu.ler(leitor.nomes)
+    historico.guardar(temperatura_cpu, temperatura_gpu, psutil.cpu_percent(), leitor_gpu.uso_total, programas_cpu, programas_gpu)
     if temperatura_cpu is None:
         aviso.pack(fill="x", padx=6, pady=(16, 0))
     else:

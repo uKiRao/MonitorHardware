@@ -18,7 +18,7 @@ TEXTO = "#b4b4be"
 FONTE = ("Segoe UI", 9)
 
 # Um momento é uma linha do histórico: a hora e tudo que estava acontecendo nela.
-Momento = collections.namedtuple("Momento", "hora cpu gpu uso programas")
+Momento = collections.namedtuple("Momento", "hora cpu gpu uso_cpu uso_gpu programas_cpu programas_gpu")
 
 
 class AbaHistorico:
@@ -28,19 +28,20 @@ class AbaHistorico:
         self.fixado = None  # momento em que o usuário clicou
         self.apontado = None  # momento embaixo do mouse
 
-        # ----- Linha de cima: período, pico e legenda -----
+        # ----- Linha de cima: período, picos e legenda -----
         topo = ctk.CTkFrame(aba, fg_color="transparent")
         topo.pack(fill="x", padx=6, pady=(0, 8))
         self.periodo = ctk.CTkSegmentedButton(topo, values=list(PERIODOS), command=self.mudar_periodo, selected_color=cor_destaque, selected_hover_color=cor_destaque_escura)
         self.periodo.set("10 minutos")
         self.periodo.pack(side="left")
-        ctk.CTkButton(topo, text="Ver o pico", width=90, command=self.ver_pico, fg_color=FUNDO, hover_color=cor_destaque_escura).pack(side="left", padx=8)
+        ctk.CTkButton(topo, text="Pico da CPU", width=90, command=lambda: self.ver_pico("cpu"), fg_color=FUNDO, hover_color=cor_destaque_escura).pack(side="left", padx=(8, 0))
+        ctk.CTkButton(topo, text="Pico da GPU", width=90, command=lambda: self.ver_pico("gpu"), fg_color=FUNDO, hover_color=cor_destaque_escura).pack(side="left", padx=8)
         for nome, cor in [("GPU", COR_GPU), ("CPU", COR_CPU)]:
             ctk.CTkLabel(topo, text=nome, font=("Segoe UI", 13), text_color="white").pack(side="right", padx=(6, 8))
             ctk.CTkFrame(topo, width=18, height=3, fg_color=cor, corner_radius=1).pack(side="right")
 
         # ----- Gráfico -----
-        moldura = ctk.CTkFrame(aba, fg_color=FUNDO, corner_radius=12, height=225)
+        moldura = ctk.CTkFrame(aba, fg_color=FUNDO, corner_radius=12, height=210)
         moldura.pack(fill="x", padx=6)
         moldura.pack_propagate(False)
         self.quadro = tk.Canvas(moldura, bg=FUNDO, highlightthickness=0, cursor="crosshair")
@@ -57,20 +58,33 @@ class AbaHistorico:
         self.resumo.pack(anchor="w", padx=16, pady=(8, 0))
         self.dica = ctk.CTkLabel(detalhes, text="", font=("Segoe UI", 12), text_color=TEXTO, height=18)
         self.dica.pack(anchor="w", padx=16)
-        self.linhas = []
-        for _ in range(5):
-            linha = ctk.CTkFrame(detalhes, fg_color="transparent", height=20)
-            linha.pack(fill="x", padx=16)
-            nome = ctk.CTkLabel(linha, text="", font=("Segoe UI", 12), text_color="white", height=20)
+        colunas = ctk.CTkFrame(detalhes, fg_color="transparent")
+        colunas.pack(fill="x", padx=16, pady=(4, 8))
+        colunas.grid_columnconfigure((0, 1), weight=1, uniform="metade")
+        self.lista_cpu = self.criar_lista(colunas, 0, COR_CPU)
+        self.lista_gpu = self.criar_lista(colunas, 1, COR_GPU)
+
+    def criar_lista(self, colunas, numero, cor):
+        """Uma coluna com título e 5 linhas de programa. Devolve os textos para trocar depois."""
+        coluna = ctk.CTkFrame(colunas, fg_color="transparent")
+        coluna.grid(row=0, column=numero, sticky="ew", padx=(0, 14) if numero == 0 else (14, 0))
+        textos = []
+        for i in range(6):
+            linha = ctk.CTkFrame(coluna, fg_color="transparent", height=20)
+            linha.pack(fill="x")
+            fonte = ("Segoe UI", 12, "bold" if i == 0 else "normal")
+            if i == 0:
+                ctk.CTkFrame(linha, width=14, height=3, fg_color=cor, corner_radius=1).pack(side="left", padx=(0, 6))
+            nome = ctk.CTkLabel(linha, text="", font=fonte, text_color="white", height=20)
             nome.pack(side="left")
-            valor = ctk.CTkLabel(linha, text="", font=("Segoe UI", 12), text_color="white", height=20)
+            valor = ctk.CTkLabel(linha, text="", font=fonte, text_color="white", height=20)
             valor.pack(side="right")
-            self.linhas.append((nome, valor))
-        ctk.CTkFrame(detalhes, fg_color="transparent", height=8).pack()
+            textos.append((nome, valor))
+        return textos
 
     # ----- Guardar -----
-    def guardar(self, cpu, gpu, uso, programas):
-        self.momentos.append(Momento(time.time(), cpu, gpu, uso, programas))
+    def guardar(self, cpu, gpu, uso_cpu, uso_gpu, programas_cpu, programas_gpu):
+        self.momentos.append(Momento(time.time(), cpu, gpu, uso_cpu, uso_gpu, programas_cpu, programas_gpu))
         if self.quadro.winfo_viewable():  # só gasta tempo desenhando se a aba estiver aberta
             self.desenhar()
 
@@ -169,22 +183,23 @@ class AbaHistorico:
             partes.append(f"CPU {momento.cpu:.0f}°C")
         if momento.gpu is not None:
             partes.append(f"GPU {momento.gpu:.0f}°C")
-        partes.append(f"Processador {momento.uso:.0f}% em uso")
         self.resumo.configure(text="   ·   ".join(partes))
         if self.apontado is None and self.fixado is None:
             self.dica.configure(text="Agora. Passe o mouse no gráfico para ver outro momento, ou clique para fixar.")
         elif self.apontado is None:
             self.dica.configure(text="Momento fixado. Clique nele de novo para soltar.")
         else:
-            self.dica.configure(text="Programas que mais usavam o processador neste momento:")
-        for i, (nome, valor) in enumerate(self.linhas):
-            if i < len(momento.programas):
-                programa, uso = momento.programas[i]
-                nome.configure(text=programa)
-                valor.configure(text=f"{uso:.1f}%")
-            else:
-                nome.configure(text="")
-                valor.configure(text="")
+            self.dica.configure(text="Programas que mais usavam o PC neste momento:")
+        self.preencher_lista(self.lista_cpu, "Processador", momento.uso_cpu, momento.programas_cpu)
+        self.preencher_lista(self.lista_gpu, "Placa de vídeo", momento.uso_gpu, momento.programas_gpu)
+
+    def preencher_lista(self, textos, titulo, uso_total, programas):
+        total = "--" if uso_total is None else f"{uso_total:.0f}%"
+        conteudo = [(titulo, total)] + [(programa, f"{uso:.1f}%") for programa, uso in programas]
+        for i, (nome, valor) in enumerate(textos):
+            esquerda, direita = conteudo[i] if i < len(conteudo) else ("", "")
+            nome.configure(text=esquerda)
+            valor.configure(text=direita)
 
     # ----- Mouse e botões -----
     def mais_perto(self, x):
@@ -208,12 +223,8 @@ class AbaHistorico:
     def mudar_periodo(self, escolha):
         self.desenhar()
 
-    def ver_pico(self):
-        momentos = self.visiveis()
-        com_cpu = [m for m in momentos if m.cpu is not None]
-        com_gpu = [m for m in momentos if m.gpu is not None]
-        if com_cpu:
-            self.fixado = max(com_cpu, key=lambda m: m.cpu)
-        elif com_gpu:
-            self.fixado = max(com_gpu, key=lambda m: m.gpu)
+    def ver_pico(self, qual):
+        com_leitura = [m for m in self.visiveis() if getattr(m, qual) is not None]
+        if com_leitura:
+            self.fixado = max(com_leitura, key=lambda m: getattr(m, qual))
         self.desenhar()
