@@ -15,7 +15,7 @@ from PIL import Image
 
 import atualizador
 
-VERSAO = "1.0.0"
+VERSAO = "1.0.1"
 ROXO = "#7c3aed"
 ROXO_ESCURO = "#6d28d9"
 CARTAO = "#26262e"
@@ -381,7 +381,7 @@ def perguntar_ao_fechar():
         pergunta.destroy()
         funcao()
 
-    ctk.CTkLabel(pergunta, text="Quer fechar mesmo?", font=("Segoe UI", 18, "bold"), text_color="white").pack(anchor="w", padx=22, pady=(20, 4))
+    ctk.CTkLabel(pergunta, text="Deseja realmente fechar?", font=("Segoe UI", 18, "bold"), text_color="white").pack(anchor="w", padx=22, pady=(20, 4))
     ctk.CTkLabel(pergunta, text="Em segundo plano, a sobreposição continua ativa e o app fica perto do relógio.", font=("Segoe UI", 13), text_color="gray", wraplength=370, justify="left").pack(anchor="w", padx=22)
     linha = ctk.CTkFrame(pergunta, fg_color="transparent")
     linha.pack(side="bottom", fill="x", padx=22, pady=20)
