@@ -15,10 +15,11 @@ from PIL import Image
 
 import atualizador
 from historico import INTERVALO, AbaHistorico
+from jogos import AbaJogos
 from placa import LeitorDaGpu
 from processos import LeitorDeProcessos
 
-VERSAO = "1.2.0"
+VERSAO = "1.3.0"
 ROXO = "#7c3aed"
 ROXO_ESCURO = "#6d28d9"
 CARTAO = "#26262e"
@@ -108,7 +109,6 @@ aba_sobreposicao = ctk.CTkFrame(conteudo, fg_color="transparent")
 aba_jogos = ctk.CTkFrame(conteudo, fg_color="transparent")
 aba_desempenho = ctk.CTkFrame(conteudo, fg_color="transparent")
 
-ctk.CTkLabel(aba_jogos, text="Em breve: pesquisar se o jogo roda no seu PC", text_color="gray").pack(anchor="w", padx=6)
 ctk.CTkLabel(aba_desempenho, text="Em breve: perfis de desempenho", text_color="gray").pack(anchor="w", padx=6)
 
 
@@ -343,6 +343,9 @@ def atualizar():
 # ----- Recados de outras partes do app -----
 # O ícone e o download rodam separados da janela, então deixam aqui o que ela deve fazer.
 recados = queue.Queue()
+
+# ----- Aba Jogos -----
+AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu), ROXO, ROXO_ESCURO)
 
 
 def ler_recados():
