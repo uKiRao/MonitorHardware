@@ -1,5 +1,6 @@
 import ctypes
 import queue
+import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -14,7 +15,10 @@ from HardwareMonitor.Util import OpenComputer
 from PIL import Image
 
 import atualizador
+import instalacao
 import tema
+from aba_configuracoes import AbaConfiguracoes
+from aba_desempenho import AbaDesempenho
 from aba_temperaturas import AbaTemperaturas
 from historico import INTERVALO, AbaHistorico
 from inicio import AbaInicio
@@ -24,18 +28,36 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.5.2"
+VERSAO = "1.6.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
+NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
 
 # ----- Não deixar abrir o app duas vezes -----
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel32.CreateMutexW.restype = ctypes.c_void_p
 trava = kernel32.CreateMutexW(None, False, "MonitorHardware_uKiRao")
-if ctypes.get_last_error() == 183:
+ja_aberto = ctypes.get_last_error() == 183
+# O segundo app aberto usa este sinal para pedir ao primeiro que mostre a janela.
+kernel32.CreateEventW.restype = ctypes.c_void_p
+sinal = ctypes.c_void_p(kernel32.CreateEventW(None, False, False, "MonitorHardware_uKiRao_abrir"))
+ha_quem_ouca = ctypes.get_last_error() == 183
+if ja_aberto and ha_quem_ouca:
+    if not NA_BANDEJA:
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        kernel32.SetEvent(sinal)
+    sys.exit()
+if ja_aberto:  # é uma versão antiga, que não ouve o sinal
     aviso_inicial = tk.Tk()
     aviso_inicial.withdraw()
     messagebox.showinfo("Monitor de Hardware", "O app já está aberto. Procure o ícone roxo perto do relógio.")
+    sys.exit()
+
+# ----- Se abriram um .exe antigo, passa a vez para o instalado -----
+if NO_EXE and instalacao.ha_um_mais_novo(VERSAO):
+    kernel32.CloseHandle(ctypes.c_void_p(trava))
+    kernel32.CloseHandle(sinal)
+    subprocess.Popen([str(instalacao.exe_instalado()), *sys.argv[1:]], env=atualizador.ambiente_limpo())
     sys.exit()
 
 # ----- Leitura do PC -----
@@ -78,6 +100,8 @@ temperaturas = Temperaturas(sensores, nome_da_peca(gpu))
 # ----- Janela -----
 ctk.set_appearance_mode("dark")
 janela = ctk.CTk(fg_color=tema.FUNDO)
+if NA_BANDEJA:
+    janela.withdraw()
 janela.title("Monitor de Hardware")
 escala = ctk.ScalingTracker.get_window_scaling(janela)
 altura = min(660, int((janela.winfo_screenheight() - 90) / escala))  # cabe também em telas pequenas
@@ -211,7 +235,8 @@ aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atu
 aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
 aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
 aba_jogos = criar_aba("Jogos", "jogos", lambda: jogos.ao_abrir())
-aba_desempenho = criar_aba("Desempenho", "desempenho")
+aba_desempenho = criar_aba("Desempenho", "desempenho", lambda: desempenho.ao_abrir())
+aba_configuracoes = criar_aba("Configurações", "ajustes")
 
 
 def abrir_temperaturas():
@@ -245,11 +270,8 @@ sobreposicao = Sobreposicao(janela, aba_sobreposicao, temperaturas, abrir_temper
 escolhas = AbaTemperaturas(aba_temperaturas, temperaturas, sobreposicao.espiar_escolha)
 jogos = AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu))
 
-em_breve = tema.cartao(aba_desempenho)
-em_breve.pack(fill="x")
-ctk.CTkLabel(em_breve, text="", image=tema.icone("desempenho", 44, tema.ROXO_CLARO)).pack(pady=(44, 10))
-tema.texto(em_breve, "Em breve", 20, True).pack()
-tema.texto(em_breve, "Perfis de desempenho", 14, cor=tema.CINZA).pack(pady=(2, 44))
+desempenho = AbaDesempenho(aba_desempenho, janela, ICONE)
+configuracoes = AbaConfiguracoes(aba_configuracoes, recados, VERSAO, NO_EXE)
 
 tema.texto(menu, f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", 11, cor="#8b8b99", justify="left").pack(side="bottom", anchor="w", padx=18, pady=14)
 
@@ -274,6 +296,7 @@ def atualizar():
     uso_cpu = psutil.cpu_percent()
     historico.guardar(uso_cpu, leitor_gpu.uso_total, programas_cpu, programas_gpu)
     sobreposicao.atualizar(memoria.percent)
+    desempenho.vigiar(leitor.nomes, leitor.memorias, programas_gpu)
     uso_agora = [uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB"
     if na_tela("Histórico"):
         historico.desenhar()
@@ -281,6 +304,8 @@ def atualizar():
         mostrar_inicio()
     if na_tela("Temperaturas"):
         escolhas.atualizar()
+    if na_tela("Desempenho"):
+        desempenho.atualizar()
     janela.after(INTERVALO * 1000, atualizar)
 
 
@@ -289,6 +314,8 @@ def ler_recados():
     while not recados.empty():
         funcao = recados.get()
         funcao()
+    if kernel32.WaitForSingleObject(sinal, 0) == 0:
+        voltar()
     janela.after(200, ler_recados)
 
 
@@ -297,6 +324,7 @@ icone = None
 
 
 def fechar_de_vez():
+    desempenho.desfazer()
     if icone is not None:
         icone.stop()
     janela.destroy()
@@ -309,6 +337,9 @@ def voltar():
         icone = None
     janela.deiconify()
     janela.lift()
+    janela.focus_force()
+    janela.after(300, devolver_escondidas)
+    janela.after(1500, jogos.ao_abrir)
 
 
 def ir_para_segundo_plano():
@@ -426,6 +457,7 @@ def terminar_atualizacao(novo, dados):
         falhou(dados)
         return
     kernel32.CloseHandle(ctypes.c_void_p(trava))
+    kernel32.CloseHandle(sinal)
     atualizador.abrir_de_novo()
     fechar_de_vez()
 
@@ -460,6 +492,9 @@ if NO_EXE:
 abrir("Início")
 atualizar()
 ler_recados()
-janela.after(1500, jogos.ao_abrir)  # já deixa as capas prontas
+if NA_BANDEJA:
+    ir_para_segundo_plano()
+else:
+    janela.after(1500, jogos.ao_abrir)  # já deixa as capas prontas
 janela.after(50, lambda: tema.pintar_barra_do_titulo(janela, tema.LATERAL))
 janela.mainloop()

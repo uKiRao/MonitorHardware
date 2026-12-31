@@ -14,6 +14,8 @@ O app não tem assinatura digital, então o Windows pode mostrar um aviso na pri
 
 A sobreposição funciona com o jogo em janela sem bordas.
 
+Ao abrir, o app copia a si mesmo para `Arquivos de Programas\MonitorHardware` e cria um atalho na área de trabalho. Em **Configurações** dá para tirar o atalho e ligar o início junto com o Windows. Para remover o app, desligue as duas opções, feche-o e apague essa pasta.
+
 ## Rodar pelo código
 
 ```

@@ -24,6 +24,7 @@ ICONES = {
     "inicio": "E80F", "temperatura": "E9CA", "historico": "E81C", "sobreposicao": "E7F4", "jogos": "E7FC", "desempenho": "EC4A",
     "cpu": "E950", "gpu": "E964", "ram": "E81E", "cores": "E790", "pesquisar": "E721", "voltar": "E72B", "site": "E8A7",
     "baixar": "E896", "copiar": "E8C8", "aviso": "E7BA", "mover": "E7C2", "pico": "E945", "desfazer": "E72C", "verificar": "E895",
+    "devagar": "EC48", "medio": "EC49", "programas": "E71D", "ajustes": "E713",
 }
 FONTE_DE_ICONES = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "segmdl2.ttf")
 
@@ -82,6 +83,32 @@ def barra(dono, menor, maior, comando, **opcoes):
 
 def rolagem(dono, **opcoes):
     return ctk.CTkScrollableFrame(dono, **({"fg_color": "transparent", "corner_radius": 0, "scrollbar_button_color": "#3a3a48", "scrollbar_button_hover_color": ROXO} | opcoes))
+
+
+def perguntar(janela, icone_da_janela, pergunta, detalhe, sim, fazer):
+    """Janelinha de confirmação, com um botão que faz e outro que cancela."""
+    aviso = ctk.CTkToplevel(janela, fg_color=FUNDO)
+    aviso.title("Confirmar")
+    aviso.iconbitmap(icone_da_janela)
+    aviso.resizable(False, False)
+    x = janela.winfo_rootx() + janela.winfo_width() // 2 - 210
+    y = janela.winfo_rooty() + janela.winfo_height() // 2 - 85
+    aviso.geometry(f"420x170+{x}+{y}")
+    aviso.transient(janela)
+
+    def responder():
+        aviso.destroy()
+        fazer()
+
+    texto(aviso, pergunta, 17, True, wraplength=376, justify="left").pack(anchor="w", padx=22, pady=(20, 4))
+    texto(aviso, detalhe, 13, cor=CINZA, wraplength=376, justify="left").pack(anchor="w", padx=22)
+    linha = vazio(aviso)
+    linha.pack(side="bottom", fill="x", padx=22, pady=20)
+    botao(linha, sim, responder, True).pack(side="left")
+    botao(linha, "Cancelar", aviso.destroy, width=90).pack(side="right")
+    pintar_barra_do_titulo(aviso, FUNDO)
+    aviso.after(100, aviso.grab_set)
+    return aviso
 
 
 def guardar_desenho(tela):

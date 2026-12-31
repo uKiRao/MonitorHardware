@@ -69,9 +69,13 @@ def trocar(novo):
         raise
 
 
+def ambiente_limpo():
+    """Sem isso, o .exe novo tentaria usar os arquivos temporários deste."""
+    return dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+
+
 def abrir_de_novo():
-    ambiente = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
-    subprocess.Popen([sys.executable], env=ambiente)
+    subprocess.Popen([sys.executable], env=ambiente_limpo())
 
 
 def limpar():

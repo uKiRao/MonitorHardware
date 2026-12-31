@@ -15,6 +15,7 @@ class LeitorDeProcessos:
     def __init__(self):
         self.memoria = ctypes.create_string_buffer(1024 * 1024)
         self.nomes = {}  # número do processo: nome do programa
+        self.memorias = {}  # número do processo: memória que só ele usa, em bytes
         self.tempos_antes = {}
         self.hora_antes = None
 
@@ -34,6 +35,7 @@ class LeitorDeProcessos:
         agora = time.perf_counter()
         tempos = {}
         nomes = {}
+        memorias = {}
         soma = collections.Counter()
         posicao = 0
         while True:
@@ -44,6 +46,7 @@ class LeitorDeProcessos:
             if numero != 0:  # o 0 é o tempo parado do processador
                 nome = ctypes.wstring_at(endereco, tamanho // 2) if endereco else "Sistema"
                 nomes[numero] = nome
+                memorias[numero], = struct.unpack_from("<q", self.memoria, posicao + 8)
                 tempo = usuario + sistema
                 tempos[numero, criado] = tempo
                 gasto = tempo - self.tempos_antes.get((numero, criado), tempo)
@@ -56,7 +59,7 @@ class LeitorDeProcessos:
         if self.hora_antes is not None:
             total = (agora - self.hora_antes) * 10_000_000 * NUCLEOS  # o Windows conta em 100 nanossegundos
             lista = [(nome, gasto * 100 / total) for nome, gasto in soma.most_common(quantos)]
-        self.nomes = nomes
+        self.nomes, self.memorias = nomes, memorias
         self.tempos_antes = tempos
         self.hora_antes = agora
         return lista
