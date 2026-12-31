@@ -24,7 +24,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.5.1"
+VERSAO = "1.5.2"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 
@@ -356,56 +356,103 @@ def perguntar_ao_fechar():
 janela.protocol("WM_DELETE_WINDOW", perguntar_ao_fechar)
 
 # ----- Atualização pelo GitHub -----
-botao_atualizar = tema.botao(menu, "", None, True, "baixar", height=40)
+PAGINA = f"https://github.com/{atualizador.REPO}/releases/latest"
+baixando = False
+volta_ao_normal = None  # agendamento que tira o aviso do botão
+
+
+def mudar_botao(texto, comando=None, destaque=False):
+    """O mesmo botão verifica, avisa e atualiza. Sem comando, ele fica desligado."""
+    global volta_ao_normal
+    if volta_ao_normal is not None:
+        janela.after_cancel(volta_ao_normal)
+        volta_ao_normal = None
+    botao_atualizar.configure(
+        text=texto, command=comando, state="disabled" if comando is None else "normal",
+        fg_color=tema.ROXO if destaque else tema.CARTAO, image=tema.icone("baixar" if destaque else "verificar", 15),
+    )
+
+
+def botao_normal():
+    mudar_botao("Verificar atualização", verificar)
+
+
+def avisar_no_botao(texto):
+    global volta_ao_normal
+    mudar_botao(texto)
+    volta_ao_normal = janela.after(4000, botao_normal)
+
+
+botao_atualizar = tema.botao(menu, "", None, height=36, text_color_disabled=tema.TEXTO)
+botao_atualizar.pack(side="bottom", fill="x", padx=12, pady=5)
 
 
 def oferecer(dados):
-    botao_atualizar.configure(text=f"Atualizar para {dados['versao']}", state="normal", command=lambda: comecar_atualizacao(dados))
-    botao_atualizar.pack(side="bottom", fill="x", padx=12, pady=5)
+    if baixando:
+        return
+    if NO_EXE:
+        mudar_botao(f"Atualizar para {dados['versao']}", lambda: comecar_atualizacao(dados), True)
+    else:  # rodando pelo código não há .exe para trocar
+        mudar_botao(f"Baixar a {dados['versao']}", lambda: webbrowser.open(PAGINA), True)
 
 
-def procurar_atualizacao():
+def verificar():
+    mudar_botao("Verificando...")
+    threading.Thread(target=procurar_atualizacao, args=(True,), daemon=True).start()
+
+
+def procurar_atualizacao(avisar=False):
+    """Ao abrir, o app procura calado. Pelo botão, ele também avisa quando não há nada novo."""
     try:
         dados = atualizador.procurar(VERSAO)
-    except Exception:
-        return  # sem internet ou GitHub fora do ar: o app segue normal
+    except Exception:  # sem internet ou GitHub fora do ar
+        if avisar:
+            recados.put(lambda: avisar_no_botao("Sem conexão"))
+        return
     if dados is not None:
         recados.put(lambda: oferecer(dados))
+    elif avisar:
+        recados.put(lambda: avisar_no_botao("Já está atualizado"))
 
 
 def mostrar_progresso(porcento):
     recados.put(lambda: botao_atualizar.configure(text=f"Baixando {porcento}%"))
 
 
-def terminar_atualizacao(novo):
+def terminar_atualizacao(novo, dados):
     try:
         atualizador.trocar(novo)
     except OSError:
-        falhou()
+        falhou(dados)
         return
     kernel32.CloseHandle(ctypes.c_void_p(trava))
     atualizador.abrir_de_novo()
     fechar_de_vez()
 
 
-def falhou():
-    botao_atualizar.configure(text="Falhou, tentar de novo", state="normal")
+def falhou(dados):
+    global baixando
+    baixando = False
+    mudar_botao("Falhou, tentar de novo", lambda: comecar_atualizacao(dados), True)
 
 
 def baixar_atualizacao(dados):
     try:
         novo = atualizador.baixar(dados, mostrar_progresso)
     except Exception:
-        recados.put(falhou)
+        recados.put(lambda: falhou(dados))
         return
-    recados.put(lambda: terminar_atualizacao(novo))
+    recados.put(lambda: terminar_atualizacao(novo, dados))
 
 
 def comecar_atualizacao(dados):
-    botao_atualizar.configure(text="Baixando...", state="disabled")
+    global baixando
+    baixando = True
+    mudar_botao("Baixando...", destaque=True)
     threading.Thread(target=baixar_atualizacao, args=(dados,), daemon=True).start()
 
 
+botao_normal()
 if NO_EXE:
     janela.after(5000, atualizador.limpar)
     threading.Thread(target=procurar_atualizacao, daemon=True).start()
