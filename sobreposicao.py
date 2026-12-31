@@ -6,6 +6,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 import config
+import letras
 import tema
 from temperaturas import escrever
 
@@ -44,7 +45,9 @@ class Sobreposicao:
     def __init__(self, janela, aba, temperaturas, abrir_temperaturas):
         self.aba, self.temperaturas = aba, temperaturas
         self.numeros = {"fps": None, "ram": None}
-        self.linhas = []  # (temperatura, "fps" ou "ram", rótulo do nome, rótulo do valor)
+        self.linhas = []  # (temperatura, "fps" ou "ram", nome curto)
+        self.pintado = None  # o que está desenhado agora, para só refazer quando mudar
+        self.tamanho_dela = 1, 1
         self.papel_de_parede = None
         self.movendo = False  # a pessoa está arrastando na tela de verdade
         self.pegou = None  # onde o mouse pegou o quadrinho
@@ -55,8 +58,6 @@ class Sobreposicao:
         self.janela = tk.Toplevel(janela)
         self.janela.overrideredirect(True)
         self.janela.attributes("-topmost", True)
-        self.janela.configure(bg="black")
-        self.janela.attributes("-transparentcolor", "black")
         self.janela.withdraw()
         self.ligar_mouse(self.janela)
 
@@ -136,8 +137,7 @@ class Sobreposicao:
     # ----- Mostrar e posicionar -----
     def medidas(self):
         """Devolve (largura da tela, altura da tela, largura da sobreposição, altura dela)."""
-        self.janela.update_idletasks()
-        return self.janela.winfo_screenwidth(), self.janela.winfo_screenheight(), self.janela.winfo_reqwidth(), self.janela.winfo_reqheight()
+        return self.janela.winfo_screenwidth(), self.janela.winfo_screenheight(), *self.tamanho_dela
 
     def posicionar(self):
         tela_l, tela_a, largura, altura = self.medidas()
@@ -149,46 +149,44 @@ class Sobreposicao:
             self.x, self.y = entre(x / sobra_x, 0, 1), entre(y / sobra_y, 0, 1)
         else:
             x, y = round(self.x * sobra_x), round(self.y * sobra_y)
-        self.janela.geometry(f"+{x}+{y}")
+        self.janela.geometry(f"{largura}x{altura}+{x}+{y}")
         self.desenhar()
 
     def aplicar(self):
         """Refaz as linhas: o FPS, uma para cada temperatura escolhida, e a RAM no fim."""
-        for _, nome, valor in self.linhas:
-            nome.destroy()
-            valor.destroy()
         itens = [(item, item.curto) for item in self.temperaturas.visiveis("jogo")]
         if self.ligadas["fps"]:
             itens.insert(0, ("fps", "FPS"))
         if self.ligadas["ram"]:
             itens.append(("ram", "RAM"))
-        fundo = FUNDO_AO_MOVER if self.movendo else "black"
-        self.linhas = []
-        for i, (item, curto) in enumerate(itens):
-            partes = []
-            for coluna, conteudo in enumerate([curto, "--"]):
-                rotulo = tk.Label(self.janela, text=conteudo, font=("Segoe UI", self.tamanho, "bold"), bg=fundo, fg="white", cursor="fleur" if self.movendo else "", bd=0, padx=3, pady=0)
-                rotulo.grid(row=i, column=coluna, sticky="w" if coluna == 0 else "e")
-                self.ligar_mouse(rotulo)
-                partes.append(rotulo)
-            self.linhas.append((item, *partes))
+        self.linhas = itens
         self.texto_tamanho.configure(text=f"Tamanho: {self.tamanho}")
         self.escrever_linhas()
         self.posicionar()
         self.mostrar_ou_esconder()
 
     def escrever_linhas(self):
-        for item, _, valor in self.linhas:
+        linhas = []
+        for item, curto in self.linhas:
             if isinstance(item, str):
                 numero = self.numeros[item]
-                valor.configure(text="--" if numero is None else f"{numero:.0f}" + ("%" if item == "ram" else ""))
+                linhas.append((curto, "--" if numero is None else f"{numero:.0f}" + ("%" if item == "ram" else ""), "white"))
             else:
-                valor.configure(text=escrever(item), fg=self.temperaturas.cor(item))
+                linhas.append((curto, escrever(item), self.temperaturas.cor(item)))
+        pontos = max(8, round(self.tamanho * self.janela.winfo_fpixels("1p")))  # acompanha o zoom do Windows
+        novo = linhas, pontos, self.movendo
+        if novo == self.pintado:
+            return
+        imagem = letras.desenhar(linhas, pontos, FUNDO_AO_MOVER if self.movendo else None)
+        self.tamanho_dela = imagem.size
+        self.posicionar()
+        self.janela.update_idletasks()  # a janela precisa estar no tamanho novo antes de receber o desenho
+        if letras.mostrar(user32.GetAncestor(self.janela.winfo_id(), 2), imagem):
+            self.pintado = novo
 
     def atualizar(self, ram):
         self.numeros["ram"] = ram
         self.escrever_linhas()
-        self.posicionar()
 
     def quer_fps(self):
         return self.ligadas["mostrar"] and self.ligadas["fps"]
@@ -197,7 +195,6 @@ class Sobreposicao:
         if fps != self.numeros["fps"]:
             self.numeros["fps"] = fps
             self.escrever_linhas()
-            self.posicionar()
 
     def espiar_escolha(self):
         self.espiar()
@@ -230,11 +227,8 @@ class Sobreposicao:
     def mudar_tamanho(self, valor):
         self.tamanho = round(valor)
         self.espiar()
-        for _, nome, valor in self.linhas:
-            nome.configure(font=("Segoe UI", self.tamanho, "bold"))
-            valor.configure(font=("Segoe UI", self.tamanho, "bold"))
         self.texto_tamanho.configure(text=f"Tamanho: {self.tamanho}")
-        self.posicionar()
+        self.escrever_linhas()
         self.mostrar_ou_esconder()
 
     def ir_para(self, x, y):
@@ -312,9 +306,8 @@ class Sobreposicao:
     # ----- Arrastar na tela de verdade -----
     def alternar_mover(self):
         self.movendo = not self.movendo
-        fundo = FUNDO_AO_MOVER if self.movendo else "black"
-        for parte in [self.janela] + [rotulo for _, *rotulos in self.linhas for rotulo in rotulos]:
-            parte.configure(bg=fundo, cursor="fleur" if self.movendo else "")
+        self.janela.configure(cursor="fleur" if self.movendo else "")
+        self.escrever_linhas()
         self.botao_mover.configure(text="Arraste a caixa roxa e solte" if self.movendo else "Arrastar direto na tela", fg_color=tema.ROXO if self.movendo else tema.CARTAO_ALTO)
         self.pegou = None
         self.espiar()
