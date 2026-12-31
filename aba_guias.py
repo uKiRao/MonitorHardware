@@ -1,4 +1,4 @@
-"""Aba Guias: escolhe o jogo e mostra os guias da Steam em português."""
+"""Aba Guias: escolhe o jogo e mostra os guias da Steam, em português e em inglês."""
 import webbrowser
 
 import customtkinter as ctk
@@ -127,12 +127,16 @@ class AbaGuias(BuscaDeJogos):
 
     def mostrar_guias(self, achados, numero, pergunta):
         if not achados:
-            self.avisar("A Steam pede para confirmar a idade antes de mostrar os guias deste jogo." if achados is None else "Não achei guia em português.")
-            tema.botao(self.lista, "Ver na Steam", lambda: webbrowser.open(guias.endereco(numero, pergunta, False)), True, nome_do_icone="site").pack(anchor="w", padx=4, pady=8)
+            self.avisar("A Steam pede para confirmar a idade antes de mostrar os guias deste jogo." if achados is None else "Não achei nenhum guia.")
+            tema.botao(self.lista, "Ver na Steam", lambda: webbrowser.open(guias.endereco(numero, pergunta)), True, nome_do_icone="site").pack(anchor="w", padx=4, pady=8)
             return
         self.limpar_lista()
         fotos = []
+        idioma = None
         for guia in achados:
+            if guia.portugues != idioma:
+                tema.texto(self.lista, "Em português" if guia.portugues else "Em inglês", 14, True).pack(anchor="w", padx=4, pady=(4 if idioma is None else 10, 8))
+                idioma = guia.portugues
             titulo = guia.titulo if len(guia.titulo) <= 80 else guia.titulo[:78] + "..."
             detalhes = [parte for parte in ("★" * guia.estrelas, guia.resumo[:76] + ("..." if len(guia.resumo) > 76 else "")) if parte]
             botao = tema.botao(self.lista, f"{titulo}\n{'  •  '.join(detalhes)}", lambda guia=guia: webbrowser.open(guias.link_do_guia(guia)), image=self.imagem(capas.com_inicial(guia.titulo, FOTO), FOTO), anchor="w", height=60, corner_radius=12, border_width=1, border_color=tema.BORDA, fg_color=CARTAO)
