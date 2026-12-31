@@ -1,5 +1,6 @@
 """Aba Desempenho: perfis, modo automático, programas pesados e ajustes do Windows."""
 import os
+import threading
 
 import customtkinter as ctk
 
@@ -21,6 +22,7 @@ class AbaDesempenho:
         self.nomes, self.memorias = {}, {}
         self.linhas = {}  # nome do programa: partes da linha dele
         self.marcado = ""  # perfil que está pintado de roxo
+        self.leitura = None  # a pergunta ao Windows que ainda está sem resposta
         guardado = config.ler().get("desempenho")
         guardado = guardado if isinstance(guardado, dict) else {}
         self.automatico = guardado.get("automatico") is True
@@ -36,7 +38,7 @@ class AbaDesempenho:
         baixo.grid_rowconfigure(0, weight=1)
         self.criar_programas(baixo)
         self.criar_ajustes(baixo)
-        self.mostrar_perfil()
+        self.ler_perfil()
 
     # ----- Perfis de energia -----
     def criar_perfis(self):
@@ -61,8 +63,24 @@ class AbaDesempenho:
         self.situacao = tema.texto(fim, "", 13, cor=tema.CINZA)
         self.situacao.pack(side="right")
 
-    def mostrar_perfil(self):
-        atual = energia.perfil_atual()
+    def ler_perfil(self):
+        """O Windows pode demorar para responder, então a pergunta é feita fora da janela."""
+        if self.leitura is not None:
+            return
+        self.leitura = leitura = []
+        threading.Thread(target=lambda: leitura.append(energia.perfil_atual()), daemon=True).start()
+        self.aba.after(50, lambda: self.conferir_leitura(leitura))
+
+    def conferir_leitura(self, leitura):
+        if leitura is not self.leitura:
+            return  # a pessoa trocou de perfil enquanto isso, então essa resposta já é velha
+        if leitura:
+            self.leitura = None
+            self.mostrar_perfil(leitura[0])
+        else:
+            self.aba.after(50, lambda: self.conferir_leitura(leitura))
+
+    def mostrar_perfil(self, atual):
         if atual != self.marcado:
             self.marcado = atual
             for nome, botao in self.botoes.items():
@@ -79,7 +97,8 @@ class AbaDesempenho:
         if not energia.trocar(nome):
             self.situacao.configure(text="O Windows não deixou trocar")
             return
-        self.mostrar_perfil()
+        self.leitura = None
+        self.mostrar_perfil(nome)
 
     # ----- Ligar sozinho ao jogar -----
     def salvar(self):
@@ -92,7 +111,8 @@ class AbaDesempenho:
             self.detector = DetectorDeJogo()
             self.desfazer()
         self.salvar()
-        self.mostrar_perfil()
+        self.leitura = None
+        self.ler_perfil()
 
     def desfazer(self):
         """Volta a energia para como estava antes do jogo."""
@@ -210,10 +230,10 @@ class AbaDesempenho:
         for situacao, (_, texto, bom, _) in zip(self.itens, ajustes.conferir()):
             situacao.configure(text=texto, text_color=tema.CINZA if bom is None else tema.VERDE if bom else tema.AMARELO)
         self.listar_programas()
-        self.mostrar_perfil()
+        self.ler_perfil()
 
     def atualizar(self):
-        self.mostrar_perfil()
+        self.ler_perfil()
         for nome, linha in self.linhas.items():
             if linha["botao"].cget("text") != "Fechado":
                 numeros = [processo.pid for processo in linha["programa"].processos]

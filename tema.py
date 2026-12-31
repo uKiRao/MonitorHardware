@@ -6,6 +6,8 @@ import os
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFont
 
+import animacoes
+
 FUNDO = "#131318"
 LATERAL = "#0d0d11"
 CARTAO = "#1d1d25"
@@ -69,11 +71,11 @@ def botao(dono, conteudo, comando, principal=False, nome_do_icone=None, **opcoes
     imagem = icone(nome_do_icone, 15) if nome_do_icone else None
     cores = {"fg_color": ROXO, "hover_color": ROXO_ESCURO} if principal else {"fg_color": CARTAO_ALTO, "hover_color": ROXO_ESCURO}
     padrao = {"height": 34, "corner_radius": 9, "font": letra(13), "text_color": TEXTO, "image": imagem} | cores
-    return ctk.CTkButton(dono, text=conteudo, command=comando, **(padrao | opcoes))
+    return animacoes.Botao(dono, text=conteudo, command=comando, **(padrao | opcoes))
 
 
 def chave(dono, conteudo, comando):
-    return ctk.CTkSwitch(dono, text=conteudo, command=comando, font=letra(14), text_color=TEXTO, progress_color=ROXO, fg_color="#454553", button_color="white", button_hover_color="white")
+    return animacoes.Chave(dono, text=conteudo, command=comando, font=letra(14), text_color=TEXTO, progress_color=ROXO, fg_color="#454553", button_color="white", button_hover_color="white")
 
 
 def barra(dono, menor, maior, comando, **opcoes):
@@ -111,16 +113,22 @@ def perguntar(janela, icone_da_janela, pergunta, detalhe, sim, fazer):
     botao(linha, sim, responder, True).pack(side="left")
     botao(linha, "Cancelar", aviso.destroy, width=90).pack(side="right")
     pintar_barra_do_titulo(aviso, FUNDO)
+    animacoes.surgir(aviso)
     aviso.after(100, aviso.grab_set)
     return aviso
 
 
 def guardar_desenho(tela):
-    """Faz o Windows guardar o desenho da aba, assim ela volta para a frente já pronta."""
+    """Faz o Windows guardar o desenho dessa parte, assim ela volta a aparecer já pronta."""
     user32 = ctypes.windll.user32
     numero = ctypes.c_void_p(tela.winfo_id())
     user32.SetWindowLongW(numero, -20, user32.GetWindowLongW(numero, -20) | 0x80000)  # WS_EX_LAYERED
-    user32.SetLayeredWindowAttributes(numero, 0, 255, 2)
+    opacidade(tela, 1)
+
+
+def opacidade(tela, parte):
+    """De 0 (invisível) a 1. Só serve para o que passou por guardar_desenho."""
+    ctypes.windll.user32.SetLayeredWindowAttributes(ctypes.c_void_p(tela.winfo_id()), 0, round(255 * parte), 2)
 
 
 def pintar_barra_do_titulo(janela, cor):

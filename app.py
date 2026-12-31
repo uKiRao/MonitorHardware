@@ -14,6 +14,7 @@ import pystray
 from HardwareMonitor.Util import OpenComputer
 from PIL import Image
 
+import animacoes
 import atualizador
 import caixa_preta
 import instalacao
@@ -30,7 +31,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.7.0"
+VERSAO = "1.7.1"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -106,6 +107,7 @@ if NA_BANDEJA:
     janela.withdraw()
 janela.title("Monitor de Hardware")
 escala = ctk.ScalingTracker.get_window_scaling(janela)
+escala_das_pecas = ctk.ScalingTracker.get_widget_scaling(janela)
 altura = min(660, int((janela.winfo_screenheight() - 90) / escala))  # cabe também em telas pequenas
 janela.geometry(f"1000x{altura}")
 janela.minsize(1000, min(600, altura))
@@ -114,6 +116,7 @@ janela.iconbitmap(ICONE)
 menu = ctk.CTkFrame(janela, width=208, corner_radius=0, fg_color=tema.LATERAL)
 menu.pack(side="left", fill="y")
 menu.pack_propagate(False)
+tema.guardar_desenho(menu)
 
 marca = tema.vazio(menu)
 marca.pack(fill="x", padx=16, pady=(20, 18))
@@ -129,18 +132,19 @@ recados = queue.Queue()
 
 # ----- Trocar de aba -----
 # Todas as abas ficam desenhadas uma atrás da outra. Trocar é só trazer a certa para a frente.
-abas = {}  # nome: (tela, botão do menu, marca roxa, ícone, o que fazer ao abrir)
+abas = {}  # nome: (tela, botão do menu, ícone, o que fazer ao abrir)
 aba_aberta = None
+marca_roxa = ctk.CTkFrame(menu, width=4, height=24, corner_radius=2, fg_color=tema.ROXO)  # desliza até a aba aberta
+movimentos = []
 espera_do_tamanho = None
 
 
 def pintar_botao(nome, aberta):
-    _, botao, marca_roxa, icone_do_botao, _ = abas[nome]
+    _, botao, icone_do_botao, _ = abas[nome]
     if aberta:
         botao.configure(fg_color=tema.ROXO_SUAVE, text_color=tema.TEXTO, image=tema.icone(icone_do_botao, 18, tema.ROXO_CLARO))
     else:
         botao.configure(fg_color="transparent", text_color=tema.CINZA, image=tema.icone(icone_do_botao, 18, tema.CINZA))
-    marca_roxa.configure(fg_color=tema.ROXO if aberta else tema.LATERAL)
 
 
 def colocar(tela):
@@ -148,10 +152,33 @@ def colocar(tela):
         tela.place(relwidth=1, relheight=1)
 
 
+def animar_troca(anterior, nome):
+    """A aba nova surge por cima da outra enquanto a marca roxa desliza no menu."""
+    tela, botao, *_ = abas[nome]
+    linha = botao.master
+    distancia = abas[anterior][1].master.winfo_y() - linha.winfo_y() if anterior is not None else 0
+    distancia /= escala_das_pecas
+
+    def mostrar(parte):
+        tema.opacidade(tela, parte)
+        if tela.winfo_manager():
+            tela.place(relwidth=1, relheight=1, y=round(12 * (1 - parte)))
+
+    if anterior is None:
+        mostrar(1)
+    else:
+        movimentos.append(animacoes.animar(tela, mostrar, 170))
+    tela.lift()
+    marca_roxa.lift()
+    movimentos.append(animacoes.animar(marca_roxa, lambda parte: marca_roxa.place(in_=linha, x=0, rely=0.5, y=distancia * (1 - parte), anchor="w"), 200))
+
+
 def abrir(nome):
     global aba_aberta
     if nome == aba_aberta:
         return
+    while movimentos:
+        movimentos.pop().terminar()
     anterior, aba_aberta = aba_aberta, nome
     tela, *_, ao_abrir = abas[nome]
     colocar(tela)
@@ -159,7 +186,7 @@ def abrir(nome):
     if ao_abrir is not None:
         ao_abrir()
     janela.update_idletasks()
-    tela.lift()
+    animar_troca(anterior, nome)
     if anterior is not None:
         pintar_botao(anterior, False)
     pintar_botao(nome, True)
@@ -202,6 +229,20 @@ def devolver_escondidas():
             return
 
 
+def janela_sumiu(evento):
+    """Minimizada ou na bandeja: tira as abas de trás, senão o Windows redesenha todas antes do menu quando ela volta."""
+    if evento.widget is janela and aba_aberta is not None:
+        guardar_escondidas()
+
+
+def janela_apareceu(evento):
+    if evento.widget is janela and aba_aberta is not None:
+        guardar_escondidas()  # marca a volta delas para daqui a pouco
+
+
+janela.bind("<Unmap>", janela_sumiu, add="+")
+janela.bind("<Map>", janela_apareceu, add="+")
+
 tamanho_da_janela = None
 
 
@@ -219,16 +260,14 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
     """Cria a tela e o botão dela no menu."""
     linha = tema.vazio(menu)
     linha.pack(fill="x", pady=2)
-    marca_roxa = ctk.CTkFrame(linha, width=4, height=24, corner_radius=2, fg_color=tema.LATERAL)
-    marca_roxa.pack(side="left", padx=(0, 8))
-    botao = ctk.CTkButton(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=42, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
-    botao.pack(side="left", fill="x", expand=True, padx=(0, 12))
+    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=42, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
+    botao.pack(side="left", fill="x", expand=True, padx=12)
     tela = ctk.CTkFrame(conteudo, corner_radius=0, fg_color=tema.FUNDO)
     tema.guardar_desenho(tela)
     tema.texto(tela, nome, 26, True, height=36).pack(anchor="w", padx=26, pady=(22, 14))
     dentro = tema.vazio(tela)
     dentro.pack(fill="both", expand=True, padx=26)
-    abas[nome] = (tela, botao, marca_roxa, icone_do_botao, ao_abrir)
+    abas[nome] = (tela, botao, icone_do_botao, ao_abrir)
     return dentro
 
 
@@ -410,6 +449,7 @@ def perguntar_ao_fechar():
     tema.botao(linha, "Deixar em segundo plano", lambda: responder(ir_para_segundo_plano), True).pack(side="left")
     tema.botao(linha, "Fechar", lambda: responder(fechar_de_vez), width=90).pack(side="right")
     tema.pintar_barra_do_titulo(pergunta, tema.FUNDO)
+    animacoes.surgir(pergunta)
     pergunta.after(100, pergunta.grab_set)
 
 

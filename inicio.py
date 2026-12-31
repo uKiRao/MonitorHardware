@@ -1,12 +1,20 @@
 """Aba Início: as temperaturas escolhidas e o uso do PC."""
+import functools
+
 import customtkinter as ctk
 
+import animacoes
 import desenhos
 import tema
 from temperaturas import escrever
 
 POR_LINHA = 4
 MINUTOS_DO_GRAFICO = 5
+
+
+@functools.lru_cache(maxsize=64)  # os mesmos números voltam o tempo todo
+def imagem_do_anel(porcento):
+    return ctk.CTkImage(desenhos.anel(porcento, tema.ROXO, "#33333f", 88), size=(88, 88))
 
 
 class AbaInicio:
@@ -54,7 +62,7 @@ class AbaInicio:
         tema.texto(textos, nome, 14, True).pack(anchor="w")
         rotulo = tema.texto(textos, detalhe, 12, cor=tema.CINZA, wraplength=110, justify="left")
         rotulo.pack(anchor="w", pady=(2, 0))
-        return {"anel": anel, "detalhe": rotulo, "ultimo": None}
+        return {"anel": anel, "detalhe": rotulo, "ultimo": None, "na_tela": 0, "movimento": None}
 
     def mostrar_uso(self, usos, detalhe_ram):
         self.medidores[2]["detalhe"].configure(text=detalhe_ram)
@@ -63,8 +71,25 @@ class AbaInicio:
             if medidor["ultimo"] == (novo,):
                 continue  # igual ao que já está na tela
             medidor["ultimo"] = (novo,)
-            desenho = desenhos.anel(novo, tema.ROXO, "#33333f", 88)
-            medidor["anel"].configure(image=ctk.CTkImage(desenho, size=(88, 88)), text="--" if novo is None else f"{novo}%")
+            self.mover_anel(medidor, novo)
+
+    def mover_anel(self, medidor, novo):
+        if medidor["movimento"] is not None:
+            medidor["movimento"].parar()
+        if novo is None:
+            medidor["anel"].configure(image=imagem_do_anel(None), text="--")
+            return
+        de = medidor["na_tela"]
+        desenhado = None
+
+        def desenhar(parte):
+            nonlocal desenhado
+            agora = round(de + (novo - de) * parte)
+            if agora != desenhado:
+                desenhado = medidor["na_tela"] = agora
+                medidor["anel"].configure(image=imagem_do_anel(agora), text=f"{agora}%")
+
+        medidor["movimento"] = animacoes.animar(medidor["anel"], desenhar, 400)
 
     # ----- Temperaturas -----
     def mudou(self):

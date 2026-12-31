@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import customtkinter as ctk
 import psutil
 
+import animacoes
 import capas
 import forca
 import outros
@@ -157,7 +158,7 @@ class AbaJogos:
         grade.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="capas")
         fotos = []
         for i, jogo in enumerate(outros.JOGOS):
-            cartao = ctk.CTkButton(grade, text=jogo["nome"].split(":")[0] if "Honkai" not in jogo["nome"] else jogo["nome"], compound="top", font=tema.letra(13), image=self.imagem(capas.com_inicial(jogo["nome"], capas.NO_RESULTADO), capas.NO_RESULTADO), command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=tema.ROXO_ESCURO, border_width=1, border_color=tema.BORDA, corner_radius=12, text_color=tema.TEXTO, height=128)
+            cartao = animacoes.Botao(grade, text=jogo["nome"].split(":")[0] if "Honkai" not in jogo["nome"] else jogo["nome"], compound="top", font=tema.letra(13), image=self.imagem(capas.com_inicial(jogo["nome"], capas.NO_RESULTADO), capas.NO_RESULTADO), command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=tema.ROXO_ESCURO, border_width=1, border_color=tema.BORDA, corner_radius=12, text_color=tema.TEXTO, height=128)
             cartao.grid(row=i // 4, column=i % 4, sticky="nsew", padx=(0 if i % 4 == 0 else 5, 0 if i % 4 == 3 else 5), pady=(0, 10))
             fotos.append((cartao, jogo.get("capa", "")))
         self.carregar_capas(fotos, capas.NO_RESULTADO)
@@ -224,7 +225,7 @@ class AbaJogos:
         self.limpar()
         fotos = []
         for jogo, nome, capa in self.resultados:
-            botao = ctk.CTkButton(self.area, text="  " + nome, image=self.imagem(capas.com_inicial(nome, capas.NA_LISTA), capas.NA_LISTA), anchor="w", height=48, font=tema.letra(14), corner_radius=12, border_width=1, border_color=tema.BORDA, command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=tema.ROXO_ESCURO, text_color=tema.TEXTO)
+            botao = animacoes.Botao(self.area, text="  " + nome, image=self.imagem(capas.com_inicial(nome, capas.NA_LISTA), capas.NA_LISTA), anchor="w", height=48, font=tema.letra(14), corner_radius=12, border_width=1, border_color=tema.BORDA, command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=tema.ROXO_ESCURO, text_color=tema.TEXTO)
             botao.pack(fill="x", pady=(0, 7))
             fotos.append((botao, capa))
         self.carregar_capas(fotos, capas.NA_LISTA)
