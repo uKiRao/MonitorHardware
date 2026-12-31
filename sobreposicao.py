@@ -26,6 +26,16 @@ ESTILO = -20  # GWL_EXSTYLE
 CLIQUE_ATRAVESSA = 0x20 | 0x08000000  # WS_EX_TRANSPARENT e WS_EX_NOACTIVATE
 
 
+def deixar_clique_passar(janela, passar=True):
+    """Faz o mouse ignorar a janela, para ela não roubar cliques do jogo."""
+    janela.update_idletasks()
+    numero = user32.GetAncestor(janela.winfo_id(), 2)
+    estilo = user32.GetWindowLongW(numero, ESTILO)
+    novo = estilo | CLIQUE_ATRAVESSA if passar else estilo & ~CLIQUE_ATRAVESSA
+    if novo != estilo:
+        user32.SetWindowLongW(numero, ESTILO, novo)
+
+
 def entre(valor, menor, maior):
     return max(menor, min(maior, valor))
 
@@ -33,8 +43,8 @@ def entre(valor, menor, maior):
 class Sobreposicao:
     def __init__(self, janela, aba, temperaturas, abrir_temperaturas):
         self.aba, self.temperaturas = aba, temperaturas
-        self.ram = None
-        self.linhas = []  # (temperatura ou None para a RAM, rótulo do nome, rótulo do valor)
+        self.numeros = {"fps": None, "ram": None}
+        self.linhas = []  # (temperatura, "fps" ou "ram", rótulo do nome, rótulo do valor)
         self.papel_de_parede = None
         self.movendo = False  # a pessoa está arrastando na tela de verdade
         self.pegou = None  # onde o mouse pegou o quadrinho
@@ -57,6 +67,7 @@ class Sobreposicao:
         esquerda.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         tema.titulo(esquerda, "O que mostrar", "sobreposicao").pack(anchor="w", padx=18, pady=(16, 6))
         self.chave_mostrar = self.criar_chave(esquerda, "Mostrar no jogo", "mostrar")
+        self.chave_fps = self.criar_chave(esquerda, "FPS", "fps")
         self.chave_ram = self.criar_chave(esquerda, "RAM em uso", "ram")
         tema.botao(esquerda, "Escolher temperaturas", abrir_temperaturas, nome_do_icone="temperatura").pack(fill="x", padx=18, pady=(8, 0))
         self.texto_tamanho = tema.texto(esquerda, "", 14)
@@ -109,7 +120,7 @@ class Sobreposicao:
             valor = guardado.get(nome)
             return entre(valor, menor, maior) if type(valor) in (int, float) else padrao
 
-        self.ligadas = {nome: bool(guardado.get(nome, padrao)) for nome, padrao in [("mostrar", False), ("ram", False)]}
+        self.ligadas = {nome: bool(guardado.get(nome, padrao)) for nome, padrao in [("mostrar", False), ("fps", True), ("ram", False)]}
         # Escolhas da versão 1.4, que continuam guardadas junto.
         self.antigas = {nome: guardado[nome] for nome in ("cpu", "gpu") if isinstance(guardado.get(nome), bool)}
         self.tamanho = int(numero("tamanho", NORMAL, MENOR, MAIOR))
@@ -142,13 +153,15 @@ class Sobreposicao:
         self.desenhar()
 
     def aplicar(self):
-        """Refaz as linhas: uma para cada temperatura escolhida, e a RAM no fim."""
+        """Refaz as linhas: o FPS, uma para cada temperatura escolhida, e a RAM no fim."""
         for _, nome, valor in self.linhas:
             nome.destroy()
             valor.destroy()
         itens = [(item, item.curto) for item in self.temperaturas.visiveis("jogo")]
+        if self.ligadas["fps"]:
+            itens.insert(0, ("fps", "FPS"))
         if self.ligadas["ram"]:
-            itens.append((None, "RAM"))
+            itens.append(("ram", "RAM"))
         fundo = FUNDO_AO_MOVER if self.movendo else "black"
         self.linhas = []
         for i, (item, curto) in enumerate(itens):
@@ -166,15 +179,25 @@ class Sobreposicao:
 
     def escrever_linhas(self):
         for item, _, valor in self.linhas:
-            if item is None:
-                valor.configure(text="--" if self.ram is None else f"{self.ram:.0f}%")
+            if isinstance(item, str):
+                numero = self.numeros[item]
+                valor.configure(text="--" if numero is None else f"{numero:.0f}" + ("%" if item == "ram" else ""))
             else:
                 valor.configure(text=escrever(item), fg=self.temperaturas.cor(item))
 
     def atualizar(self, ram):
-        self.ram = ram
+        self.numeros["ram"] = ram
         self.escrever_linhas()
         self.posicionar()
+
+    def quer_fps(self):
+        return self.ligadas["mostrar"] and self.ligadas["fps"]
+
+    def mostrar_fps(self, fps):
+        if fps != self.numeros["fps"]:
+            self.numeros["fps"] = fps
+            self.escrever_linhas()
+            self.posicionar()
 
     def espiar_escolha(self):
         self.espiar()
@@ -184,18 +207,9 @@ class Sobreposicao:
         if self.ligadas["mostrar"] or self.movendo or self.esconder_depois:
             if self.janela.state() == "withdrawn":
                 self.janela.deiconify()
-            self.deixar_clique_passar(not self.movendo)
+            deixar_clique_passar(self.janela, not self.movendo)
         else:
             self.janela.withdraw()
-
-    def deixar_clique_passar(self, passar):
-        """Faz o mouse ignorar a sobreposição, para ela não roubar cliques do jogo."""
-        self.janela.update_idletasks()
-        numero = user32.GetAncestor(self.janela.winfo_id(), 2)
-        estilo = user32.GetWindowLongW(numero, ESTILO)
-        novo = estilo | CLIQUE_ATRAVESSA if passar else estilo & ~CLIQUE_ATRAVESSA
-        if novo != estilo:
-            user32.SetWindowLongW(numero, ESTILO, novo)
 
     def espiar(self):
         """Com "Mostrar no jogo" desligado, aparece um pouco para a pessoa ver a mudança."""
@@ -209,7 +223,7 @@ class Sobreposicao:
 
     # ----- Mudanças feitas na aba -----
     def mudar_chave(self):
-        self.ligadas = {"mostrar": bool(self.chave_mostrar.get()), "ram": bool(self.chave_ram.get())}
+        self.ligadas = {"mostrar": bool(self.chave_mostrar.get()), "fps": bool(self.chave_fps.get()), "ram": bool(self.chave_ram.get())}
         self.aplicar()
         self.salvar()
 

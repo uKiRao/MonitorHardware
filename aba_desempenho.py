@@ -9,7 +9,6 @@ import config
 import energia
 import programas
 import tema
-from jogando import DetectorDeJogo
 
 PERFIS = [("economia", "Economia", "Esquenta menos", "devagar"), ("equilibrado", "Equilibrado", "Padrão do Windows", "medio"), ("desempenho", "Desempenho", "Mais velocidade", "desempenho")]
 
@@ -17,7 +16,6 @@ PERFIS = [("economia", "Economia", "Esquenta menos", "devagar"), ("equilibrado",
 class AbaDesempenho:
     def __init__(self, aba, janela, icone_da_janela):
         self.aba, self.janela, self.icone_da_janela = aba, janela, icone_da_janela
-        self.detector = DetectorDeJogo()
         self.jogo = None
         self.nomes, self.memorias = {}, {}
         self.linhas = {}  # nome do programa: partes da linha dele
@@ -108,7 +106,6 @@ class AbaDesempenho:
         self.automatico = bool(self.chave.get())
         if not self.automatico:
             self.jogo = None
-            self.detector = DetectorDeJogo()
             self.desfazer()
         self.salvar()
         self.leitura = None
@@ -127,12 +124,12 @@ class AbaDesempenho:
         self.voltar = None
         self.salvar()
 
-    def vigiar(self, nomes, memorias, programas_gpu):
+    def vigiar(self, nomes, memorias, jogo):
         """Chamado a cada leitura, mesmo com a aba fechada."""
         self.nomes, self.memorias = nomes, memorias
         if not self.automatico:
             return
-        antes, self.jogo = self.jogo, self.detector.ler(nomes, programas_gpu)
+        antes, self.jogo = self.jogo, jogo
         if self.jogo is not None and antes is None:
             estado = energia.ler_estado()
             if estado is not None and energia.perfil_atual() != "desempenho":

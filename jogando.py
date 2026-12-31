@@ -1,10 +1,12 @@
 """Percebe quando um jogo está aberto, sem mexer no jogo."""
 import ctypes
+import re
 from ctypes import wintypes
 
 user32 = ctypes.WinDLL("user32")
 user32.GetForegroundWindow.restype = ctypes.c_void_p
 user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 user32.MonitorFromWindow.restype = ctypes.c_void_p
@@ -22,6 +24,22 @@ NAO_SAO_JOGOS = {
 
 class InfoDoMonitor(ctypes.Structure):
     _fields_ = [("tamanho", wintypes.DWORD), ("tela", wintypes.RECT), ("trabalho", wintypes.RECT), ("opcoes", wintypes.DWORD)]
+
+
+def programa_na_frente():
+    """O número do processo da janela que a pessoa está usando, ou None."""
+    numero = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(numero))
+    return numero.value or None
+
+
+def nome_do_jogo(numero, programa):
+    """O título da janela do jogo. Se não servir, fica o nome do programa."""
+    texto = ctypes.create_unicode_buffer(200)
+    if programa_na_frente() == numero:
+        user32.GetWindowTextW(user32.GetForegroundWindow(), texto, 200)
+    titulo = re.split(r" [-|–] ", texto.value.strip())[0].strip()
+    return titulo if 2 <= len(titulo) <= 40 else re.sub(r"\.exe$", "", programa, flags=re.IGNORECASE)
 
 
 def programa_em_tela_cheia():

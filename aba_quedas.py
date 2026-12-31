@@ -4,13 +4,12 @@ import time
 import tkinter as tk
 
 import customtkinter as ctk
-from PIL import ImageTk
 
 import caixa_preta
-import desenhos
+import grafico
 import quedas
 import tema
-from historico import CORES, FONTE, GRADE
+from historico import CORES
 
 CONFERIR_DE_NOVO = 180_000  # o Windows leva alguns minutos para anotar uma tela azul
 
@@ -21,7 +20,6 @@ class AbaQuedas:
         self.relatorios = quedas.ler_guardados()
         self.aberto = None
         self.botoes = {}
-        self.imagem = None
         self.gravacao = caixa_preta.ler_ultima()
 
         aba.grid_columnconfigure(1, weight=1)
@@ -121,40 +119,13 @@ class AbaQuedas:
                 linha += 1
 
     def desenhar(self, pontos):
-        q = self.quadro
-        largura, altura = q.winfo_width(), q.winfo_height()
-        esquerda, direita, cima, baixo = 34, largura - 8, 22, altura - 20
-        if direita - esquerda < 50 or not pontos:
+        if not pontos:
             return
-        q.delete("all")
-        valores = [v for _, *par in pontos for v in par if v is not None]
-        menor, maior = min([30] + [int(v // 10) * 10 for v in valores]), max([90] + [int(v // 10) * 10 + 10 for v in valores])
         total = max(60, -pontos[0][0])
-
-        def y_de(valor):
-            return baixo - (valor - menor) * (baixo - cima) / (maior - menor)
-
-        for valor in range(menor, maior + 1, 20):
-            q.create_line(esquerda, y_de(valor), direita, y_de(valor), fill=GRADE)
-            q.create_text(esquerda - 6, y_de(valor), text=f"{valor}°", anchor="e", fill=tema.CINZA, font=FONTE)
-        series = []
-        for coluna, tipo in [(2, "gpu"), (1, "cpu")]:
-            trechos = [[]]
-            for ponto in pontos:
-                if ponto[coluna] is None:
-                    trechos.append([])
-                else:
-                    trechos[-1].append(((1 + ponto[0] / total) * (direita - esquerda), y_de(ponto[coluna])))
-            series.append((CORES[tipo], trechos))
-        self.imagem = ImageTk.PhotoImage(desenhos.linhas((direita - esquerda + 2, baixo), series, 60), master=q)
-        q.create_image(esquerda, 0, image=self.imagem, anchor="nw")
-        x = esquerda
-        for tipo, nome in [("cpu", "Processador"), ("gpu", "Placa de vídeo")]:
-            q.create_line(x, 8, x + 14, 8, fill=CORES[tipo], width=3)
-            x = q.bbox(q.create_text(x + 20, 8, text=nome, anchor="w", fill=tema.TEXTO, font=FONTE))[2] + 16
+        limites = grafico.limites_de_temperatura([v for _, *par in pontos for v in par if v is not None])
+        series = [("Processador", CORES["cpu"]), ("Placa de vídeo", CORES["gpu"])]
         antes = f"{total // 60} min antes" if total >= 120 else f"{total} s antes"
-        q.create_text(esquerda, baixo + 6, text=antes, anchor="nw", fill=tema.CINZA, font=FONTE)
-        q.create_text(direita, baixo + 6, text="Desligou", anchor="ne", fill=tema.CINZA, font=FONTE)
+        grafico.desenhar(self.quadro, [(1 + quando / total, *par) for quando, *par in pontos], series, *limites, 20, "°", antes, "Desligou")
 
     def copiar_texto(self, r):
         self.aba.clipboard_clear()

@@ -18,20 +18,25 @@ import animacoes
 import atualizador
 import caixa_preta
 import instalacao
+import jogando
 import tema
 from aba_configuracoes import AbaConfiguracoes
 from aba_desempenho import AbaDesempenho
+from aba_partidas import AbaPartidas
 from aba_quedas import AbaQuedas
 from aba_temperaturas import AbaTemperaturas
+from alerta import AvisoDeCalor, Faixa
+from fps import MedidorDeFps
 from historico import INTERVALO, AbaHistorico
 from inicio import AbaInicio
 from jogos import AbaJogos
+from partidas import Gravador
 from placa import LeitorDaGpu
 from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.7.1"
+VERSAO = "1.8.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -274,6 +279,7 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
 aba_inicio = criar_aba("Início", "inicio", lambda: mostrar_inicio())
 aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atualizar())
 aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
+aba_partidas = criar_aba("Partidas", "partidas", lambda: partidas.atualizar())
 aba_quedas = criar_aba("Desligamentos", "quedas")
 aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
 aba_jogos = criar_aba("Jogos", "jogos", lambda: jogos.ao_abrir())
@@ -314,6 +320,42 @@ jogos = AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu))
 
 desempenho = AbaDesempenho(aba_desempenho, janela, ICONE)
 configuracoes = AbaConfiguracoes(aba_configuracoes, recados, VERSAO, NO_EXE)
+faixa = Faixa(janela)
+aviso_de_calor = AvisoDeCalor(aba_configuracoes, temperaturas, faixa)
+
+
+# ----- Jogo aberto, FPS e partidas -----
+def comecou_a_gravar(partida):
+    faixa.mostrar(f"Gravando {partida.nome}", "gravar", tema.VERMELHO)
+
+
+def salvou_partida(resumo):
+    partidas.salvou(resumo)
+    faixa.mostrar("Resumo salvo" if resumo["fps"] is None else f"Resumo salvo: {resumo['fps']} FPS em média", "partidas", tema.ROXO_CLARO)
+
+
+detector = jogando.DetectorDeJogo()
+medidor_de_fps = MedidorDeFps()
+gravador_de_partidas = Gravador(comecou_a_gravar, salvou_partida)
+partidas = AbaPartidas(aba_partidas, janela, ICONE, gravador_de_partidas)
+
+
+def ver_fps():
+    """Só escuta o Windows quando alguém vai usar o FPS."""
+    if sobreposicao.quer_fps() or gravador_de_partidas.atual is not None:
+        if medidor_de_fps.ligar():
+            na_frente = jogando.programa_na_frente()
+            alvo = detector.jogo[0] if detector.jogo is not None else na_frente
+            if detector.jogo is None and leitor.nomes.get(alvo, "").lower() in jogando.NAO_SAO_JOGOS:
+                alvo = None
+            valor, tempos = medidor_de_fps.ler(alvo)
+            sobreposicao.mostrar_fps(valor)
+            atual = gravador_de_partidas.atual
+            if atual is not None and atual.numero == alvo == na_frente:  # minimizado, o jogo desenha menos de propósito
+                atual.quadros(tempos)
+    else:
+        medidor_de_fps.desligar()
+    janela.after(1000, ver_fps)
 
 tema.texto(menu, f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", 11, cor="#8b8b99", justify="left").pack(side="bottom", anchor="w", padx=18, pady=14)
 
@@ -360,7 +402,10 @@ def atualizar():
     historico.guardar(uso_cpu, leitor_gpu.uso_total, programas_cpu, programas_gpu)
     gravador.guardar(temperaturas.lista, uso_cpu, leitor_gpu.uso_total, memoria.percent, programas_cpu, programas_gpu)
     sobreposicao.atualizar(memoria.percent)
-    desempenho.vigiar(leitor.nomes, leitor.memorias, programas_gpu)
+    jogo = detector.ler(leitor.nomes, programas_gpu)
+    desempenho.vigiar(leitor.nomes, leitor.memorias, jogo)
+    gravador_de_partidas.vigiar(detector.jogo, temperaturas, [uso_cpu, leitor_gpu.uso_total, memoria.percent])
+    aviso_de_calor.vigiar()
     uso_agora = [uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB"
     if na_tela("Histórico"):
         historico.desenhar()
@@ -368,6 +413,8 @@ def atualizar():
         mostrar_inicio()
     if na_tela("Temperaturas"):
         escolhas.atualizar()
+    if na_tela("Partidas"):
+        partidas.atualizar()
     if na_tela("Desempenho"):
         desempenho.atualizar()
     janela.after(INTERVALO * 1000, atualizar)
@@ -389,6 +436,8 @@ icone = None
 
 def fechar_de_vez():
     desempenho.desfazer()
+    gravador_de_partidas.terminar()
+    medidor_de_fps.desligar()
     gravador.terminar()
     if icone is not None:
         icone.stop()
@@ -561,6 +610,7 @@ if NO_EXE:
 abrir("Início")
 atualizar()
 ler_recados()
+ver_fps()
 if NA_BANDEJA:
     ir_para_segundo_plano()
 else:
