@@ -82,7 +82,11 @@ def barra(dono, menor, maior, comando, **opcoes):
 
 
 def rolagem(dono, **opcoes):
-    return ctk.CTkScrollableFrame(dono, **({"fg_color": "transparent", "corner_radius": 0, "scrollbar_button_color": "#3a3a48", "scrollbar_button_hover_color": ROXO} | opcoes))
+    """Uma área que rola com a rodinha do mouse, sem mostrar a barra."""
+    area = ctk.CTkScrollableFrame(dono, **({"fg_color": "transparent", "corner_radius": 0} | opcoes))
+    area._scrollbar.grid_remove()  # a biblioteca não tem opção para esconder
+    area._parent_canvas.configure(yscrollincrement=3)  # cada passo da rodinha anda 60 pontos em vez de 20
+    return area
 
 
 def perguntar(janela, icone_da_janela, pergunta, detalhe, sim, fazer):

@@ -32,11 +32,11 @@ class AbaTemperaturas:
             cartao = tema.cartao(self.listas)
             cartao.grid(row=0, column=coluna, sticky="nsew", padx=(0, 6) if coluna == 0 else (6, 0))
             topo = tema.vazio(cartao)
-            topo.pack(fill="x", padx=(16, 30), pady=(12, 4))
+            topo.pack(fill="x", padx=(16, 6), pady=(12, 4))
             tema.titulo(topo, nome, tipo).pack(side="left")
             for texto in ("No jogo", "No app"):
                 tema.texto(topo, texto, 12, cor=tema.CINZA, width=56).pack(side="right")
-            lista = tema.rolagem(cartao, height=186)
+            lista = tema.rolagem(cartao, height=206)  # mostra o começo da próxima linha, para saber que tem mais
             lista.pack(fill="both", expand=True, padx=(8, 6), pady=(0, 10))
             itens = [t for t in self.temperaturas.lista if t.tipo == tipo]
             if not itens:
