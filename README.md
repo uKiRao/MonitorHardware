@@ -2,6 +2,8 @@
 
 App gratuito para Windows que mostra a temperatura do processador e da placa de vídeo e o uso de memória, com sobreposição para ver durante o jogo.
 
+Dá para escolher quais temperaturas aparecem, como o hotspot da placa de vídeo, e as cores de cada faixa. O app também guarda o histórico e estima se um jogo roda no seu PC.
+
 ## Como usar
 
 1. Baixe o `MonitorHardware.exe` na página de [Releases](https://github.com/uKiRao/MonitorHardware/releases/latest).

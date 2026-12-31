@@ -3,11 +3,12 @@ import ctypes
 import tkinter as tk
 
 import customtkinter as ctk
+from PIL import Image, ImageTk
 
 import config
+import tema
+from temperaturas import escrever
 
-CARTAO = "#26262e"
-CINZA = "#b4b4be"
 FUNDO_AO_MOVER = "#2b1a52"
 MENOR, MAIOR, NORMAL = 10, 40, 14  # tamanhos da letra
 MARGEM = 20  # distância da borda quando está em um canto
@@ -30,9 +31,11 @@ def entre(valor, menor, maior):
 
 
 class Sobreposicao:
-    def __init__(self, janela, aba, cor_destaque, cor_destaque_escura):
-        self.aba = aba
-        self.cor, self.cor_escura = cor_destaque, cor_destaque_escura
+    def __init__(self, janela, aba, temperaturas, abrir_temperaturas):
+        self.aba, self.temperaturas = aba, temperaturas
+        self.ram = None
+        self.linhas = []  # (temperatura ou None para a RAM, rótulo do nome, rótulo do valor)
+        self.papel_de_parede = None
         self.movendo = False  # a pessoa está arrastando na tela de verdade
         self.pegou = None  # onde o mouse pegou o quadrinho
         self.esconder_depois = None
@@ -45,55 +48,53 @@ class Sobreposicao:
         self.janela.configure(bg="black")
         self.janela.attributes("-transparentcolor", "black")
         self.janela.withdraw()
-        self.linha_cpu, self.linha_gpu, self.linha_ram = [self.criar_linha() for _ in range(3)]
-        for parte in [self.janela, self.linha_cpu, self.linha_gpu, self.linha_ram]:
-            parte.bind("<Button-1>", self.pegar_na_tela)
-            parte.bind("<B1-Motion>", self.arrastar_na_tela)
-            parte.bind("<ButtonRelease-1>", self.soltar_na_tela)
+        self.ligar_mouse(self.janela)
 
         # ----- Aba: o que mostrar e tamanho -----
-        esquerda = ctk.CTkFrame(aba, fg_color="transparent")
-        esquerda.pack(side="left", anchor="n", padx=6)
+        aba.grid_columnconfigure(0, weight=1)
+        aba.grid_columnconfigure(1, weight=0)
+        esquerda = tema.cartao(aba)
+        esquerda.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        tema.titulo(esquerda, "O que mostrar", "sobreposicao").pack(anchor="w", padx=18, pady=(16, 6))
         self.chave_mostrar = self.criar_chave(esquerda, "Mostrar no jogo", "mostrar")
-        self.criar_titulo(esquerda, "O que mostrar", 14)
-        self.chave_cpu = self.criar_chave(esquerda, "Temperatura da CPU", "cpu")
-        self.chave_gpu = self.criar_chave(esquerda, "Temperatura da GPU", "gpu")
         self.chave_ram = self.criar_chave(esquerda, "RAM em uso", "ram")
-        self.texto_tamanho = self.criar_titulo(esquerda, "", 14)
-        self.barra = ctk.CTkSlider(esquerda, from_=MENOR, to=MAIOR, number_of_steps=MAIOR - MENOR, width=220, command=self.mudar_tamanho, progress_color=cor_destaque, button_color=cor_destaque, button_hover_color=cor_destaque_escura)
+        tema.botao(esquerda, "Escolher temperaturas", abrir_temperaturas, nome_do_icone="temperatura").pack(fill="x", padx=18, pady=(8, 0))
+        self.texto_tamanho = tema.texto(esquerda, "", 14)
+        self.texto_tamanho.pack(anchor="w", padx=18, pady=(22, 2))
+        self.barra = tema.barra(esquerda, MENOR, MAIOR, self.mudar_tamanho)
         self.barra.set(self.tamanho)
-        self.barra.pack(anchor="w", padx=0, pady=6)
+        self.barra.pack(fill="x", padx=14, pady=(0, 18))
         self.barra.bind("<ButtonRelease-1>", lambda evento: self.salvar())
 
         # ----- Aba: onde fica -----
-        direita = ctk.CTkFrame(aba, fg_color="transparent")
-        direita.pack(side="right", anchor="n", padx=6)
-        self.criar_titulo(direita, "Arraste o quadrinho roxo ou clique em um canto", 0)
-        moldura = ctk.CTkFrame(direita, width=376, height=214, fg_color="#0c0c0f", border_width=3, border_color="#3f3f4a", corner_radius=10)
-        moldura.pack(anchor="w", pady=(6, 10))
+        direita = tema.cartao(aba)
+        direita.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        tema.titulo(direita, "Onde fica", "mover").pack(anchor="w", padx=18, pady=(16, 0))
+        tema.texto(direita, "Arraste o quadrinho roxo ou clique em um canto", 13, cor=tema.CINZA).pack(anchor="w", padx=18, pady=(2, 8))
+        moldura = ctk.CTkFrame(direita, width=424, height=242, fg_color="#08080b", border_width=3, border_color="#3f3f4e", corner_radius=12)
+        moldura.pack(padx=18)
         moldura.pack_propagate(False)
-        self.tela = tk.Canvas(moldura, bg="#0c0c0f", highlightthickness=0)
+        self.tela = tk.Canvas(moldura, bg="#08080b", highlightthickness=0)
         self.tela.pack(fill="both", expand=True, padx=6, pady=6)
         self.tela.bind("<Configure>", lambda evento: self.desenhar())
         self.tela.bind("<Button-1>", self.clicar_na_miniatura)
         self.tela.bind("<B1-Motion>", self.arrastar_na_miniatura)
         self.tela.bind("<ButtonRelease-1>", self.soltar_na_miniatura)
-        self.botao_mover = ctk.CTkButton(direita, text="Arrastar direto na tela", height=34, command=self.alternar_mover, fg_color=CARTAO, hover_color=cor_destaque_escura)
-        self.botao_mover.pack(anchor="w")
+        self.botao_mover = tema.botao(direita, "Arrastar direto na tela", self.alternar_mover, nome_do_icone="mover")
+        self.botao_mover.pack(anchor="w", padx=18, pady=(12, 18))
+        temperaturas.ao_mudar_escolhas.append(self.aplicar)
+        temperaturas.ao_mudar_lista.append(self.aplicar)
         self.aplicar()
 
     # ----- Partes repetidas -----
-    def criar_linha(self):
-        return tk.Label(self.janela, text="--", font=("Segoe UI", self.tamanho, "bold"), bg="black", fg="white")
-
-    def criar_titulo(self, dono, texto, espaco):
-        rotulo = ctk.CTkLabel(dono, text=texto, font=("Segoe UI", 13), text_color=CINZA, height=20)
-        rotulo.pack(anchor="w", pady=(espaco, 0))
-        return rotulo
+    def ligar_mouse(self, parte):
+        parte.bind("<Button-1>", self.pegar_na_tela)
+        parte.bind("<B1-Motion>", self.arrastar_na_tela)
+        parte.bind("<ButtonRelease-1>", self.soltar_na_tela)
 
     def criar_chave(self, dono, texto, nome):
-        chave = ctk.CTkSwitch(dono, text=texto, command=self.mudar_chave, font=("Segoe UI", 14), text_color="white", progress_color=self.cor)
-        chave.pack(anchor="w", pady=8)
+        chave = tema.chave(dono, texto, self.mudar_chave)
+        chave.pack(anchor="w", padx=18, pady=8)
         if self.ligadas[nome]:
             chave.select()
         return chave
@@ -108,7 +109,9 @@ class Sobreposicao:
             valor = guardado.get(nome)
             return entre(valor, menor, maior) if type(valor) in (int, float) else padrao
 
-        self.ligadas = {nome: bool(guardado.get(nome, padrao)) for nome, padrao in [("mostrar", False), ("cpu", True), ("gpu", True), ("ram", False)]}
+        self.ligadas = {nome: bool(guardado.get(nome, padrao)) for nome, padrao in [("mostrar", False), ("ram", False)]}
+        # Escolhas da versão 1.4, que continuam guardadas junto.
+        self.antigas = {nome: guardado[nome] for nome in ("cpu", "gpu") if isinstance(guardado.get(nome), bool)}
         self.tamanho = int(numero("tamanho", NORMAL, MENOR, MAIOR))
         # A posição livre vai de 0 a 1, assim continua certa em outra resolução.
         self.x, self.y = numero("x", 0, 0, 1), numero("y", 0, 0, 1)
@@ -117,7 +120,7 @@ class Sobreposicao:
             self.canto = "Em cima, esquerda"
 
     def salvar(self):
-        config.salvar({"sobreposicao": self.ligadas | {"tamanho": self.tamanho, "canto": self.canto, "x": round(self.x, 4), "y": round(self.y, 4)}})
+        config.salvar({"sobreposicao": self.antigas | self.ligadas | {"tamanho": self.tamanho, "canto": self.canto, "x": round(self.x, 4), "y": round(self.y, 4)}})
 
     # ----- Mostrar e posicionar -----
     def medidas(self):
@@ -139,13 +142,42 @@ class Sobreposicao:
         self.desenhar()
 
     def aplicar(self):
-        for linha, nome in [(self.linha_cpu, "cpu"), (self.linha_gpu, "gpu"), (self.linha_ram, "ram")]:
-            linha.pack_forget()
-            linha.configure(font=("Segoe UI", self.tamanho, "bold"))
-            if self.ligadas[nome]:
-                linha.pack(anchor="w")
+        """Refaz as linhas: uma para cada temperatura escolhida, e a RAM no fim."""
+        for _, nome, valor in self.linhas:
+            nome.destroy()
+            valor.destroy()
+        itens = [(item, item.curto) for item in self.temperaturas.visiveis("jogo")]
+        if self.ligadas["ram"]:
+            itens.append((None, "RAM"))
+        fundo = FUNDO_AO_MOVER if self.movendo else "black"
+        self.linhas = []
+        for i, (item, curto) in enumerate(itens):
+            partes = []
+            for coluna, conteudo in enumerate([curto, "--"]):
+                rotulo = tk.Label(self.janela, text=conteudo, font=("Segoe UI", self.tamanho, "bold"), bg=fundo, fg="white", cursor="fleur" if self.movendo else "", bd=0, padx=3, pady=0)
+                rotulo.grid(row=i, column=coluna, sticky="w" if coluna == 0 else "e")
+                self.ligar_mouse(rotulo)
+                partes.append(rotulo)
+            self.linhas.append((item, *partes))
         self.texto_tamanho.configure(text=f"Tamanho: {self.tamanho}")
+        self.escrever_linhas()
         self.posicionar()
+        self.mostrar_ou_esconder()
+
+    def escrever_linhas(self):
+        for item, _, valor in self.linhas:
+            if item is None:
+                valor.configure(text="--" if self.ram is None else f"{self.ram:.0f}%")
+            else:
+                valor.configure(text=escrever(item), fg=self.temperaturas.cor(item))
+
+    def atualizar(self, ram):
+        self.ram = ram
+        self.escrever_linhas()
+        self.posicionar()
+
+    def espiar_escolha(self):
+        self.espiar()
         self.mostrar_ou_esconder()
 
     def mostrar_ou_esconder(self):
@@ -177,14 +209,19 @@ class Sobreposicao:
 
     # ----- Mudanças feitas na aba -----
     def mudar_chave(self):
-        self.ligadas = {"mostrar": bool(self.chave_mostrar.get()), "cpu": bool(self.chave_cpu.get()), "gpu": bool(self.chave_gpu.get()), "ram": bool(self.chave_ram.get())}
+        self.ligadas = {"mostrar": bool(self.chave_mostrar.get()), "ram": bool(self.chave_ram.get())}
         self.aplicar()
         self.salvar()
 
     def mudar_tamanho(self, valor):
         self.tamanho = round(valor)
         self.espiar()
-        self.aplicar()
+        for _, nome, valor in self.linhas:
+            nome.configure(font=("Segoe UI", self.tamanho, "bold"))
+            valor.configure(font=("Segoe UI", self.tamanho, "bold"))
+        self.texto_tamanho.configure(text=f"Tamanho: {self.tamanho}")
+        self.posicionar()
+        self.mostrar_ou_esconder()
 
     def ir_para(self, x, y):
         """Posição livre, de 0 a 1."""
@@ -221,11 +258,17 @@ class Sobreposicao:
         if self.tela.winfo_width() < 50:
             return  # a aba ainda não apareceu
         self.tela.delete("all")
+        tamanho = self.tela.winfo_width(), self.tela.winfo_height()
+        if self.papel_de_parede is None or (self.papel_de_parede.width(), self.papel_de_parede.height()) != tamanho:
+            descendo = Image.linear_gradient("L").resize(tamanho)
+            degrade = Image.blend(descendo, Image.linear_gradient("L").rotate(90).resize(tamanho), 0.5)  # na diagonal
+            self.papel_de_parede = ImageTk.PhotoImage(Image.composite(Image.new("RGB", tamanho, "#0b0b12"), Image.new("RGB", tamanho, "#2c1d55"), degrade), master=self.tela)
+        self.tela.create_image(0, 0, image=self.papel_de_parede, anchor="nw")
         for nome in CANTOS:
-            cor = self.cor if nome == self.canto else "#3f3f4a"
-            self.tela.create_rectangle(*self.lugar_do_canto(nome), fill=CARTAO, outline=cor, width=1)
+            aqui = nome == self.canto
+            self.tela.create_rectangle(*self.lugar_do_canto(nome), outline=tema.ROXO_CLARO if aqui else "#5d5773", width=1, dash=() if aqui else (4, 4))
         x, y, l, a = self.quadrinho()
-        self.tela.create_rectangle(x, y, x + l - 1, y + a - 1, fill=self.cor, outline="white")
+        self.tela.create_rectangle(x, y, x + l - 1, y + a - 1, fill=tema.ROXO, outline="white")
 
     def clicar_na_miniatura(self, evento):
         x, y, l, a = self.quadrinho()
@@ -256,9 +299,9 @@ class Sobreposicao:
     def alternar_mover(self):
         self.movendo = not self.movendo
         fundo = FUNDO_AO_MOVER if self.movendo else "black"
-        for parte in [self.janela, self.linha_cpu, self.linha_gpu, self.linha_ram]:
+        for parte in [self.janela] + [rotulo for _, *rotulos in self.linhas for rotulo in rotulos]:
             parte.configure(bg=fundo, cursor="fleur" if self.movendo else "")
-        self.botao_mover.configure(text="Arraste a caixa roxa e solte" if self.movendo else "Arrastar direto na tela", fg_color=self.cor if self.movendo else CARTAO)
+        self.botao_mover.configure(text="Arraste a caixa roxa e solte" if self.movendo else "Arrastar direto na tela", fg_color=tema.ROXO if self.movendo else tema.CARTAO_ALTO)
         self.pegou = None
         self.espiar()
         self.mostrar_ou_esconder()

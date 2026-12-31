@@ -12,12 +12,11 @@ import capas
 import forca
 import outros
 import steam
+import tema
+from tema import AMARELO, CARTAO, CINZA, VERDE, VERMELHO
 
 ESPERA = 350  # milissegundos sem digitar até buscar as sugestões
 FOLGA = 0.9  # as notas são aproximadas, então 10% abaixo ainda conta como igual
-CARTAO = "#26262e"
-CINZA = "#b4b4be"
-VERDE, AMARELO, VERMELHO = "#4ade80", "#fbbf24", "#f87171"
 
 SITUACOES = {
     "bom": ("✓ Ótimo", VERDE),
@@ -116,25 +115,30 @@ def pesquisar(nome):
 
 # ----- Tela -----
 class AbaJogos:
-    def __init__(self, aba, recados, cpu, gpu, cor_destaque, cor_destaque_escura):
+    def __init__(self, aba, recados, cpu, gpu):
         self.recados = recados
         self.pc = {"cpu": cpu, "gpu": gpu, "ram": ram_instalada(), "disco": ("", 0)}
-        self.cor, self.cor_escura = cor_destaque, cor_destaque_escura
         self.pedido = 0  # ignora a resposta de uma pesquisa antiga
         self.resultados = []
         self.digitado = ""  # o último texto que gerou sugestões
         self.espera = None  # a busca marcada para quando a pessoa parar de digitar
         self.lembrados = {}  # pesquisas já feitas, para não pedir de novo à Steam
 
-        topo = ctk.CTkFrame(aba, fg_color="transparent")
-        topo.pack(fill="x", padx=6, pady=(0, 10))
-        self.campo = ctk.CTkEntry(topo, placeholder_text="Nome do jogo", height=36, fg_color=CARTAO, border_color="#3f3f4a", text_color="white")
-        self.campo.pack(side="left", fill="x", expand=True)
+        topo = tema.cartao(aba, corner_radius=12)
+        topo.pack(fill="x", pady=(0, 12))
+        ctk.CTkLabel(topo, text="", image=tema.icone("pesquisar", 16, CINZA)).pack(side="left", padx=(14, 4), pady=8)
+        self.campo = ctk.CTkEntry(topo, placeholder_text="Nome do jogo", height=34, border_width=0, fg_color=CARTAO, text_color=tema.TEXTO, placeholder_text_color=CINZA, font=tema.letra(14))
+        self.campo.pack(side="left", fill="x", expand=True, pady=6)
         self.campo.bind("<Return>", lambda evento: self.pesquisar())
         self.campo.bind("<KeyRelease>", lambda evento: self.digitou())
-        ctk.CTkButton(topo, text="Pesquisar", width=110, height=36, command=self.pesquisar, fg_color=cor_destaque, hover_color=cor_destaque_escura).pack(side="left", padx=(8, 0))
-        self.area = ctk.CTkFrame(aba, fg_color="transparent")
-        self.area.pack(fill="x", padx=6)
+        tema.botao(topo, "Pesquisar", self.pesquisar, True, width=110).pack(side="left", padx=8)
+        self.area = tema.vazio(aba)
+        self.area.pack(fill="both", expand=True)
+
+    def ao_abrir(self):
+        """Na primeira vez que a aba abre, mostra os jogos populares."""
+        if not self.area.winfo_children():
+            self.mostrar_populares()
 
     def limpar(self):
         for item in self.area.winfo_children():
@@ -142,7 +146,21 @@ class AbaJogos:
 
     def avisar(self, texto):
         self.limpar()
-        ctk.CTkLabel(self.area, text=texto, font=("Segoe UI", 13), text_color=CINZA, wraplength=620, justify="left").pack(anchor="w", pady=4)
+        tema.texto(self.area, texto, 14, cor=CINZA, wraplength=680, justify="left").pack(anchor="w", padx=4, pady=6)
+
+    def mostrar_populares(self):
+        self.limpar()
+        self.resultados = []
+        tema.texto(self.area, "Populares", 15, True).pack(anchor="w", pady=(2, 8))
+        grade = tema.vazio(self.area)
+        grade.pack(fill="x")
+        grade.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="capas")
+        fotos = []
+        for i, jogo in enumerate(outros.JOGOS):
+            cartao = ctk.CTkButton(grade, text=jogo["nome"].split(":")[0] if "Honkai" not in jogo["nome"] else jogo["nome"], compound="top", font=tema.letra(13), image=self.imagem(capas.com_inicial(jogo["nome"], capas.NO_RESULTADO), capas.NO_RESULTADO), command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=tema.ROXO_ESCURO, border_width=1, border_color=tema.BORDA, corner_radius=12, text_color=tema.TEXTO, height=128)
+            cartao.grid(row=i // 4, column=i % 4, sticky="nsew", padx=(0 if i % 4 == 0 else 5, 0 if i % 4 == 3 else 5), pady=(0, 10))
+            fotos.append((cartao, jogo.get("capa", "")))
+        self.carregar_capas(fotos, capas.NO_RESULTADO)
 
     def buscar_na_internet(self, funcao, quando_chegar):
         """Roda a busca fora da janela, para ela não travar, e entrega o resultado depois."""
@@ -167,7 +185,7 @@ class AbaJogos:
             return  # foi uma seta, um Shift ou o Enter
         self.cancelar_sugestoes(nome)
         if len(nome) < 2:
-            self.limpar()
+            self.mostrar_populares()
         else:
             self.espera = self.campo.after(ESPERA, lambda: self.buscar(nome))
 
@@ -206,8 +224,8 @@ class AbaJogos:
         self.limpar()
         fotos = []
         for jogo, nome, capa in self.resultados:
-            botao = ctk.CTkButton(self.area, text="  " + nome, image=self.imagem(capas.com_inicial(nome, capas.NA_LISTA), capas.NA_LISTA), anchor="w", height=41, command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=self.cor_escura, text_color="white")
-            botao.pack(fill="x", pady=2)
+            botao = ctk.CTkButton(self.area, text="  " + nome, image=self.imagem(capas.com_inicial(nome, capas.NA_LISTA), capas.NA_LISTA), anchor="w", height=48, font=tema.letra(14), corner_radius=12, border_width=1, border_color=tema.BORDA, command=lambda jogo=jogo: self.abrir(jogo), fg_color=CARTAO, hover_color=tema.ROXO_ESCURO, text_color=tema.TEXTO)
+            botao.pack(fill="x", pady=(0, 7))
             fotos.append((botao, capa))
         self.carregar_capas(fotos, capas.NA_LISTA)
 
@@ -257,32 +275,42 @@ class AbaJogos:
         self.limpar()
         titulo, cor, explicacao, linhas = comparar(self.pc, jogo)
 
-        resposta = ctk.CTkFrame(self.area, fg_color=CARTAO, corner_radius=12)
+        resposta = tema.cartao(self.area)
         resposta.pack(fill="x")
         foto = ctk.CTkLabel(resposta, text="", image=self.imagem(capas.com_inicial(jogo["nome"], capas.NO_RESULTADO), capas.NO_RESULTADO))
-        foto.pack(side="right", padx=12, pady=8)
+        foto.pack(side="right", padx=14, pady=14)
         self.carregar_capas([(foto, jogo.get("capa", ""))], capas.NO_RESULTADO)
-        ctk.CTkLabel(resposta, text=jogo["nome"], font=("Segoe UI", 13), text_color=CINZA, height=20).pack(anchor="w", padx=16, pady=(8, 0))
-        ctk.CTkLabel(resposta, text=titulo, font=("Segoe UI", 22, "bold"), text_color=cor, height=32).pack(anchor="w", padx=16)
-        ctk.CTkLabel(resposta, text=explicacao, font=("Segoe UI", 12), text_color="white", wraplength=430, justify="left", height=20).pack(anchor="w", padx=16, pady=(0, 10))
+        tema.texto(resposta, jogo["nome"], 13, cor=CINZA).pack(anchor="w", padx=18, pady=(14, 0))
+        tema.texto(resposta, titulo, 24, True, cor, height=34).pack(anchor="w", padx=18)
+        tema.texto(resposta, explicacao, 13, wraplength=500, justify="left").pack(anchor="w", padx=18, pady=(0, 12))
 
-        tabela = ctk.CTkScrollableFrame(self.area, fg_color=CARTAO, corner_radius=12, height=222)
-        tabela.pack(fill="x", pady=8)
+        fim = tema.vazio(self.area)
+        fim.pack(side="bottom", fill="x", pady=(0, 16))
+        tema.botao(fim, "Voltar", self.voltar, nome_do_icone="voltar", width=90).pack(side="left")
+        tema.botao(fim, "Ver site do jogo" if da_lista else "Ver na Steam", lambda: webbrowser.open(site), nome_do_icone="site").pack(side="left", padx=8)
+        tema.texto(fim, "Requisitos de dez/2026. É uma estimativa, não garante FPS." if da_lista else "É uma estimativa, não garante FPS.", 12, cor=CINZA).pack(side="right")
+
+        moldura = tema.cartao(self.area)
+        moldura.pack(fill="both", expand=True, pady=12)
+        tabela = tema.rolagem(moldura)
+        tabela.pack(fill="both", expand=True, padx=8, pady=8)
         tabela.grid_columnconfigure((0, 1, 2), weight=1, uniform="textos")
-        for coluna, texto in enumerate(["Seu PC", "Mínimo", "Recomendado", ""]):
-            ctk.CTkLabel(tabela, text=texto, font=("Segoe UI", 12, "bold"), text_color=CINZA, height=20).grid(row=0, column=coluna, sticky="w", padx=6)
+        for coluna, conteudo in enumerate(["Seu PC", "Mínimo", "Recomendado", ""]):
+            tema.texto(tabela, conteudo, 12, True, CINZA).grid(row=0, column=coluna, sticky="w", padx=8)
         for i, (peca, meu, minimo, recomendado, estado) in enumerate(linhas):
-            ctk.CTkLabel(tabela, text=peca, font=("Segoe UI", 11), text_color=CINZA, height=16).grid(row=i * 2 + 1, column=0, sticky="w", padx=6, pady=(6, 0))
-            for coluna, texto in enumerate([meu, minimo, recomendado]):
-                texto = texto or "Não informado"
-                if len(texto) > 90:
-                    texto = texto[:88] + "..."
-                ctk.CTkLabel(tabela, text=texto, font=("Segoe UI", 12), text_color="white", wraplength=165, justify="left", height=18).grid(row=i * 2 + 2, column=coluna, sticky="nw", padx=6)
-            texto, cor = SITUACOES[estado]
-            ctk.CTkLabel(tabela, text=texto, font=("Segoe UI", 12, "bold"), text_color=cor, height=18).grid(row=i * 2 + 2, column=3, sticky="nw", padx=6)
+            linha = i * 3 + 1
+            ctk.CTkFrame(tabela, height=2, corner_radius=0, fg_color=tema.BORDA).grid(row=linha, column=0, columnspan=4, sticky="ew", padx=8, pady=(6, 6))
+            tema.texto(tabela, peca, 12, cor=CINZA, height=17).grid(row=linha + 1, column=0, sticky="w", padx=8)
+            for coluna, conteudo in enumerate([meu, minimo, recomendado]):
+                conteudo = conteudo or "Não informado"
+                if len(conteudo) > 90:
+                    conteudo = conteudo[:88] + "..."
+                tema.texto(tabela, conteudo, 13, coluna == 0, wraplength=185, justify="left").grid(row=linha + 2, column=coluna, sticky="nw", padx=8)
+            conteudo, cor = SITUACOES[estado]
+            tema.texto(tabela, conteudo, 13, True, cor).grid(row=linha + 2, column=3, sticky="nw", padx=8)
 
-        fim = ctk.CTkFrame(self.area, fg_color="transparent")
-        fim.pack(fill="x")
-        ctk.CTkButton(fim, text="Voltar", width=80, command=lambda: self.mostrar_resultados(self.resultados), fg_color=CARTAO, hover_color=self.cor_escura).pack(side="left")
-        ctk.CTkButton(fim, text="Ver site do jogo" if da_lista else "Ver na Steam", width=110, command=lambda: webbrowser.open(site), fg_color=CARTAO, hover_color=self.cor_escura).pack(side="left", padx=8)
-        ctk.CTkLabel(fim, text="Requisitos de dez/2026. É uma estimativa, não garante FPS." if da_lista else "É uma estimativa, não garante FPS.", font=("Segoe UI", 12), text_color=CINZA).pack(side="right")
+    def voltar(self):
+        if self.resultados:
+            self.mostrar_resultados(self.resultados)
+        else:
+            self.mostrar_populares()

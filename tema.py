@@ -1,0 +1,92 @@
+"""O visual do app em um lugar só: cores, letras, ícones e peças de tela."""
+import ctypes
+import functools
+import os
+
+import customtkinter as ctk
+from PIL import Image, ImageDraw, ImageFont
+
+FUNDO = "#131318"
+LATERAL = "#0d0d11"
+CARTAO = "#1d1d25"
+CARTAO_ALTO = "#2a2a35"  # botões e campos em cima de um cartão
+BORDA = "#2b2b37"
+TEXTO = "#f4f4f7"
+CINZA = "#a5a5b4"
+ROXO = "#7c3aed"
+ROXO_ESCURO = "#6d28d9"
+ROXO_CLARO = "#c4b5fd"
+ROXO_SUAVE = "#2a1d4a"
+VERDE, AMARELO, VERMELHO = "#4ade80", "#fbbf24", "#f87171"
+
+# Ícones que já vêm no Windows (fonte Segoe MDL2 Assets)
+ICONES = {
+    "inicio": "E80F", "temperatura": "E9CA", "historico": "E81C", "sobreposicao": "E7F4", "jogos": "E7FC", "desempenho": "EC4A",
+    "cpu": "E950", "gpu": "E964", "ram": "E81E", "cores": "E790", "pesquisar": "E721", "voltar": "E72B", "site": "E8A7",
+    "baixar": "E896", "copiar": "E8C8", "aviso": "E7BA", "mover": "E7C2", "pico": "E945", "desfazer": "E72C",
+}
+FONTE_DE_ICONES = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "segmdl2.ttf")
+
+
+def letra(tamanho, forte=False):
+    return ("Segoe UI Semibold" if forte else "Segoe UI", tamanho)
+
+
+@functools.lru_cache(maxsize=None)
+def icone(nome, tamanho=18, cor=TEXTO):
+    lado = tamanho * 3  # desenha maior e reduz, para ficar liso
+    desenho = Image.new("RGBA", (lado, lado), cor + "00")
+    try:
+        fonte = ImageFont.truetype(FONTE_DE_ICONES, lado)
+        ImageDraw.Draw(desenho).text((lado / 2, lado / 2), chr(int(ICONES[nome], 16)), font=fonte, fill=cor, anchor="mm")
+    except OSError:
+        pass  # sem a fonte, o botão fica só com o texto
+    return ctk.CTkImage(desenho, size=(tamanho, tamanho))
+
+
+# ----- Peças de tela -----
+def cartao(dono, **opcoes):
+    return ctk.CTkFrame(dono, **({"fg_color": CARTAO, "corner_radius": 14, "border_width": 1, "border_color": BORDA} | opcoes))
+
+
+def vazio(dono, **opcoes):
+    """Um espaço transparente, só para organizar o que vai dentro."""
+    return ctk.CTkFrame(dono, fg_color="transparent", **opcoes)
+
+
+def texto(dono, conteudo="", tamanho=13, forte=False, cor=TEXTO, **opcoes):
+    return ctk.CTkLabel(dono, text=conteudo, font=letra(tamanho, forte), text_color=cor, **({"height": tamanho + 8} | opcoes))
+
+
+def titulo(dono, conteudo, nome_do_icone=None):
+    """Título de um cartão, com ícone roxo do lado."""
+    imagem = icone(nome_do_icone, 18, ROXO_CLARO) if nome_do_icone else None
+    return texto(dono, ("  " if imagem else "") + conteudo, 15, True, image=imagem, compound="left", height=24)
+
+
+def botao(dono, conteudo, comando, principal=False, nome_do_icone=None, **opcoes):
+    imagem = icone(nome_do_icone, 15) if nome_do_icone else None
+    cores = {"fg_color": ROXO, "hover_color": ROXO_ESCURO} if principal else {"fg_color": CARTAO_ALTO, "hover_color": ROXO_ESCURO}
+    padrao = {"height": 34, "corner_radius": 9, "font": letra(13), "text_color": TEXTO, "image": imagem} | cores
+    return ctk.CTkButton(dono, text=conteudo, command=comando, **(padrao | opcoes))
+
+
+def chave(dono, conteudo, comando):
+    return ctk.CTkSwitch(dono, text=conteudo, command=comando, font=letra(14), text_color=TEXTO, progress_color=ROXO, fg_color="#454553", button_color="white", button_hover_color="white")
+
+
+def barra(dono, menor, maior, comando, **opcoes):
+    padrao = {"number_of_steps": maior - menor, "progress_color": ROXO, "button_color": "white", "button_hover_color": ROXO_CLARO, "fg_color": "#454553", "height": 18}
+    return ctk.CTkSlider(dono, from_=menor, to=maior, command=comando, **(padrao | opcoes))
+
+
+def rolagem(dono, **opcoes):
+    return ctk.CTkScrollableFrame(dono, **({"fg_color": "transparent", "corner_radius": 0, "scrollbar_button_color": "#3a3a48", "scrollbar_button_hover_color": ROXO} | opcoes))
+
+
+def pintar_barra_do_titulo(janela, cor):
+    """No Windows 11, a barra de cima fica da cor do app. No 10, nada muda."""
+    vermelho, verde, azul = (int(cor[i:i + 2], 16) for i in (1, 3, 5))
+    valor = ctypes.c_int(vermelho | verde << 8 | azul << 16)
+    numero = ctypes.windll.user32.GetAncestor(janela.winfo_id(), 2)
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(numero), 35, ctypes.byref(valor), 4)

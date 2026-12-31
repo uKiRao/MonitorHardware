@@ -14,16 +14,17 @@ from HardwareMonitor.Util import OpenComputer
 from PIL import Image
 
 import atualizador
+import tema
+from aba_temperaturas import AbaTemperaturas
 from historico import INTERVALO, AbaHistorico
+from inicio import AbaInicio
 from jogos import AbaJogos
 from placa import LeitorDaGpu
 from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
+from temperaturas import Temperaturas
 
-VERSAO = "1.4.0"
-ROXO = "#7c3aed"
-ROXO_ESCURO = "#6d28d9"
-CARTAO = "#26262e"
+VERSAO = "1.5.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 
@@ -39,9 +40,6 @@ if ctypes.get_last_error() == 183:
 
 # ----- Leitura do PC -----
 sensores = OpenComputer(cpu=True, gpu=True)
-
-NOMES_CPU = ["CPU Package", "Core (Tctl/Tdie)", "Core (Tctl)", "Core (Tdie)", "Core Average"]
-NOMES_GPU = ["GPU Core", "GPU Hot Spot"]
 
 
 def memoria_da_placa(peca):
@@ -73,196 +71,141 @@ def nome_da_peca(peca):
     return peca.Name
 
 
-def ler_temperatura(peca, nomes):
-    if peca is None:
-        return None
-    for nome in nomes:
-        for sensor in peca.Sensors:
-            if str(sensor.SensorType) == "Temperature" and sensor.Name == nome and sensor.Value:
-                return sensor.Value
-    return None
-
-
 cpu = achar_cpu()
 gpu = achar_gpu()
-ram_gb = psutil.virtual_memory().total/1024**3
+temperaturas = Temperaturas(sensores, nome_da_peca(gpu))
 
 # ----- Janela -----
-janela = ctk.CTk()
+ctk.set_appearance_mode("dark")
+janela = ctk.CTk(fg_color=tema.FUNDO)
 janela.title("Monitor de Hardware")
-janela.geometry("900x550")
+escala = ctk.ScalingTracker.get_window_scaling(janela)
+altura = min(660, int((janela.winfo_screenheight() - 90) / escala))  # cabe também em telas pequenas
+janela.geometry(f"1000x{altura}")
+janela.minsize(1000, min(600, altura))
 janela.iconbitmap(ICONE)
 
-menu = ctk.CTkFrame(janela, width=180, corner_radius=0, fg_color="#111114")
+menu = ctk.CTkFrame(janela, width=208, corner_radius=0, fg_color=tema.LATERAL)
 menu.pack(side="left", fill="y")
 menu.pack_propagate(False)
 
-conteudo = ctk.CTkFrame(janela, corner_radius=0, fg_color="#1b1b20")
+marca = tema.vazio(menu)
+marca.pack(fill="x", padx=16, pady=(20, 18))
+ctk.CTkLabel(marca, text="", image=ctk.CTkImage(Image.open(ICONE).convert("RGBA").resize((96, 96), Image.LANCZOS), size=(34, 34))).pack(side="left")
+tema.texto(marca, "Monitor de\nHardware", 14, True, justify="left", height=36).pack(side="left", padx=10)
+
+conteudo = ctk.CTkFrame(janela, corner_radius=0, fg_color=tema.FUNDO)
 conteudo.pack(side="left", fill="both", expand=True)
 
-titulo = ctk.CTkLabel(conteudo, text="Início", font=("Segoe UI", 26, "bold"), text_color="white")
-titulo.pack(anchor="w", padx=30, pady=25)
+titulo = tema.texto(conteudo, "Início", 26, True, height=36)
+titulo.pack(anchor="w", padx=26, pady=(22, 14))
 
-# ----- Abas -----
-aba_inicio = ctk.CTkFrame(conteudo, fg_color="transparent")
-aba_historico = ctk.CTkFrame(conteudo, fg_color="transparent")
-aba_sobreposicao = ctk.CTkFrame(conteudo, fg_color="transparent")
-aba_jogos = ctk.CTkFrame(conteudo, fg_color="transparent")
-aba_desempenho = ctk.CTkFrame(conteudo, fg_color="transparent")
+# ----- Recados de outras partes do app -----
+# O ícone e o download rodam separados da janela, então deixam aqui o que ela deve fazer.
+recados = queue.Queue()
 
-ctk.CTkLabel(aba_desempenho, text="Em breve: perfis de desempenho", text_color="gray").pack(anchor="w", padx=6)
-
-
-# ----- Aba Início: cartões -----
-linha_cartoes = ctk.CTkFrame(aba_inicio, fg_color="transparent")
-linha_cartoes.pack(fill="x")
+# ----- Trocar de aba -----
+abas = {}  # nome: (tela, botão do menu, marca roxa, ícone, o que fazer ao abrir)
+aba_aberta = None
 
 
-def criar_cartao(nome, detalhe):
-    cartao = ctk.CTkFrame(linha_cartoes, fg_color=CARTAO, corner_radius=12)
-    cartao.pack(side="left", fill="both", expand=True, padx=6)
-    ctk.CTkLabel(cartao, text=nome, font=("Segoe UI", 13), text_color="gray").pack(anchor="w", padx=18, pady=(16, 0))
-    valor = ctk.CTkLabel(cartao, text="--", font=("Segoe UI", 36, "bold"), text_color="white")
-    valor.pack(anchor="w", padx=18, pady=8)
-    ctk.CTkLabel(cartao, text=detalhe, font=("Segoe UI", 12), text_color="gray", wraplength=160, justify="left").pack(anchor="w", padx=18, pady=(0, 16))
-    return valor
+def abrir(nome):
+    global aba_aberta
+    if aba_aberta is not None:
+        tela, botao, marca_roxa, icone_do_botao, _ = abas[aba_aberta]
+        tela.pack_forget()
+        botao.configure(fg_color="transparent", text_color=tema.CINZA, image=tema.icone(icone_do_botao, 18, tema.CINZA), font=tema.letra(14))
+        marca_roxa.configure(fg_color=tema.LATERAL)
+    aba_aberta = nome
+    tela, botao, marca_roxa, icone_do_botao, ao_abrir = abas[nome]
+    titulo.configure(text=nome)
+    tela.pack(fill="both", expand=True, padx=26)
+    botao.configure(fg_color=tema.ROXO_SUAVE, text_color=tema.TEXTO, image=tema.icone(icone_do_botao, 18, tema.ROXO_CLARO), font=tema.letra(14, True))
+    marca_roxa.configure(fg_color=tema.ROXO)
+    janela.update_idletasks()
+    if ao_abrir is not None:
+        ao_abrir()
 
 
-valor_cpu = criar_cartao("Processador", nome_da_peca(cpu))
-valor_gpu = criar_cartao("Placa de vídeo", nome_da_peca(gpu))
-valor_ram = criar_cartao("Memória RAM em uso", f"{ram_gb:.1f} GB no total")
+def criar_aba(nome, icone_do_botao, ao_abrir=None):
+    """Cria a tela e o botão dela no menu."""
+    linha = tema.vazio(menu)
+    linha.pack(fill="x", pady=2)
+    marca_roxa = ctk.CTkFrame(linha, width=4, height=24, corner_radius=2, fg_color=tema.LATERAL)
+    marca_roxa.pack(side="left", padx=(0, 8))
+    botao = ctk.CTkButton(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=42, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
+    botao.pack(side="left", fill="x", expand=True, padx=(0, 12))
+    abas[nome] = (tema.vazio(conteudo), botao, marca_roxa, icone_do_botao, ao_abrir)
+    return abas[nome][0]
 
 
-# ----- Aviso do driver e diagnóstico -----
-def abrir_site_driver():
-    webbrowser.open("https://pawnio.eu/")
+aba_inicio = criar_aba("Início", "inicio", lambda: inicio.atualizar())
+aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atualizar())
+aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
+aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
+aba_jogos = criar_aba("Jogos", "jogos", lambda: jogos.ao_abrir())
+aba_desempenho = criar_aba("Desempenho", "desempenho")
+
+
+def abrir_temperaturas():
+    abrir("Temperaturas")
 
 
 def copiar_diagnostico():
-    texto = f"CPU: {nome_da_peca(cpu)}\nGPU: {nome_da_peca(gpu)}\n"
+    texto = f"Versão: {VERSAO}\nCPU: {nome_da_peca(cpu)}\nGPU: {nome_da_peca(gpu)}\n"
     for peca in sensores.Hardware:
         for sensor in peca.Sensors:
             if str(sensor.SensorType) == "Temperature":
                 texto += f"{peca.Name} | {sensor.Name} | {sensor.Value}\n"
     janela.clipboard_clear()
     janela.clipboard_append(texto)
-    botao_diagnostico.configure(text="Copiado!")
+    inicio.botao_diagnostico.configure(text="Copiado!")
+    janela.after(2000, lambda: inicio.botao_diagnostico.configure(text="Copiar diagnóstico"))
 
 
-aviso = ctk.CTkFrame(aba_inicio, fg_color=CARTAO, corner_radius=12)
-ctk.CTkLabel(aviso, text="Para ver a temperatura do processador, instale o driver gratuito PawnIO e abra o app de novo.", font=("Segoe UI", 13), text_color="white", wraplength=600, justify="left").pack(anchor="w", padx=18, pady=(14, 8))
-ctk.CTkButton(aviso, text="Abrir site do driver", command=abrir_site_driver, fg_color=ROXO, hover_color=ROXO_ESCURO).pack(anchor="w", padx=18, pady=(0, 14))
-
-botao_diagnostico = ctk.CTkButton(aba_inicio, text="Copiar diagnóstico", command=copiar_diagnostico, fg_color=CARTAO, hover_color=ROXO)
-botao_diagnostico.pack(side="bottom", anchor="w", padx=6, pady=16)
-ctk.CTkLabel(menu, text=f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", font=("Segoe UI", 11), text_color="gray", justify="left").pack(side="bottom", anchor="w", padx=16, pady=12)
-
-# ----- Aba Histórico -----
+# ----- Leitura dos programas -----
 leitor = LeitorDeProcessos()
 leitor.ler()  # a primeira leitura só serve de ponto de partida
 leitor_gpu = LeitorDaGpu()
 leitor_gpu.ler(leitor.nomes)
 psutil.cpu_percent()
-historico = AbaHistorico(aba_historico, ROXO, ROXO_ESCURO)
 
-# ----- Sobreposição -----
-sobreposicao = Sobreposicao(janela, aba_sobreposicao, ROXO, ROXO_ESCURO)
+# ----- O que tem em cada aba -----
+historico = AbaHistorico(aba_historico, temperaturas)
+pecas = [("Processador", nome_da_peca(cpu)), ("Placa de vídeo", nome_da_peca(gpu)), ("Memória RAM", "")]
+inicio = AbaInicio(aba_inicio, temperaturas, historico, pecas, abrir_temperaturas, lambda: webbrowser.open("https://pawnio.eu/"), copiar_diagnostico)
+sobreposicao = Sobreposicao(janela, aba_sobreposicao, temperaturas, abrir_temperaturas)
+escolhas = AbaTemperaturas(aba_temperaturas, temperaturas, sobreposicao.espiar_escolha)
+jogos = AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu))
 
+em_breve = tema.cartao(aba_desempenho)
+em_breve.pack(fill="x")
+ctk.CTkLabel(em_breve, text="", image=tema.icone("desempenho", 44, tema.ROXO_CLARO)).pack(pady=(44, 10))
+tema.texto(em_breve, "Em breve", 20, True).pack()
+tema.texto(em_breve, "Perfis de desempenho", 14, cor=tema.CINZA).pack(pady=(2, 44))
 
-# ----- Trocar de aba -----
-def trocar_aba(texto, aba, botao):
-    titulo.configure(text=texto)
-    for outra in [aba_inicio, aba_historico, aba_sobreposicao, aba_jogos, aba_desempenho]:
-        outra.pack_forget()
-    aba.pack(fill="x", padx=24)
-    for outro in [botao_inicio, botao_historico, botao_sobreposicao, botao_jogos, botao_desempenho]:
-        outro.configure(fg_color="transparent")
-    botao.configure(fg_color=ROXO)
-
-
-def abrir_inicio():
-    trocar_aba("Início", aba_inicio, botao_inicio)
-
-
-def abrir_historico():
-    trocar_aba("Histórico", aba_historico, botao_historico)
-    historico.desenhar()
-
-
-def abrir_sobreposicao():
-    trocar_aba("Sobreposição", aba_sobreposicao, botao_sobreposicao)
-
-
-def abrir_jogos():
-    trocar_aba("Jogos", aba_jogos, botao_jogos)
-
-
-def abrir_desempenho():
-    trocar_aba("Desempenho", aba_desempenho, botao_desempenho)
-
-
-# ----- Botões do menu -----
-def criar_botao(texto, comando):
-    botao = ctk.CTkButton(menu, text=texto, command=comando, fg_color="transparent", hover_color=ROXO, text_color="white", anchor="w", height=40)
-    botao.pack(fill="x", padx=10, pady=5)
-    return botao
-
-
-botao_inicio = criar_botao("Início", abrir_inicio)
-botao_historico = criar_botao("Histórico", abrir_historico)
-botao_sobreposicao = criar_botao("Sobreposição", abrir_sobreposicao)
-botao_jogos = criar_botao("Jogos", abrir_jogos)
-botao_desempenho = criar_botao("Desempenho", abrir_desempenho)
+tema.texto(menu, f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", 11, cor="#8b8b99", justify="left").pack(side="bottom", anchor="w", padx=18, pady=14)
 
 
 # ----- Atualizar os números -----
-def escolher_cor(temperatura):
-    if temperatura >= 80:
-        return "#f87171"
-    if temperatura >= 65:
-        return "#fbbf24"
-    return "#4ade80"
-
-
-def mostrar_temperatura(nome, valor, linha, temperatura):
-    if temperatura is None:
-        texto = "--"
-        cor = "gray"
-    else:
-        texto = f"{temperatura:.0f}°C"
-        cor = escolher_cor(temperatura)
-    valor.configure(text=texto, text_color=cor)
-    linha.configure(text=f"{nome}: {texto}", fg=cor)
-
-
 def atualizar():
     sensores.Update()
-    ram = psutil.virtual_memory().percent
-    valor_ram.configure(text=f"{ram:.0f}%")
-    sobreposicao.linha_ram.configure(text=f"RAM: {ram:.0f}%")
-    temperatura_cpu = ler_temperatura(cpu, NOMES_CPU)
-    mostrar_temperatura("CPU", valor_cpu, sobreposicao.linha_cpu, temperatura_cpu)
-    temperatura_gpu = ler_temperatura(gpu, NOMES_GPU)
-    mostrar_temperatura("GPU", valor_gpu, sobreposicao.linha_gpu, temperatura_gpu)
+    temperaturas.atualizar()
+    memoria = psutil.virtual_memory()
     programas_cpu = leitor.ler()
     programas_gpu = leitor_gpu.ler(leitor.nomes)
-    historico.guardar(temperatura_cpu, temperatura_gpu, psutil.cpu_percent(), leitor_gpu.uso_total, programas_cpu, programas_gpu)
-    if temperatura_cpu is None:
-        aviso.pack(fill="x", padx=6, pady=(16, 0))
-    else:
-        aviso.pack_forget()
-    sobreposicao.posicionar()
+    uso_cpu = psutil.cpu_percent()
+    historico.guardar(uso_cpu, leitor_gpu.uso_total, programas_cpu, programas_gpu)
+    sobreposicao.atualizar(memoria.percent)
+    if aba_inicio.winfo_viewable():
+        inicio.mostrar_uso([uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB")
+        inicio.atualizar()
+    if aba_temperaturas.winfo_viewable():
+        escolhas.atualizar()
     janela.after(INTERVALO * 1000, atualizar)
 
 
-# ----- Recados de outras partes do app -----
-# O ícone e o download rodam separados da janela, então deixam aqui o que ela deve fazer.
-recados = queue.Queue()
-
-# ----- Aba Jogos -----
-AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu), ROXO, ROXO_ESCURO)
-
-
+# ----- Ler os recados -----
 def ler_recados():
     while not recados.empty():
         funcao = recados.get()
@@ -308,7 +251,7 @@ def perguntar_ao_fechar():
     if pergunta is not None and pergunta.winfo_exists():
         pergunta.lift()
         return
-    pergunta = ctk.CTkToplevel(janela, fg_color="#1b1b20")
+    pergunta = ctk.CTkToplevel(janela, fg_color=tema.FUNDO)
     pergunta.title("Fechar o app?")
     pergunta.iconbitmap(ICONE)
     pergunta.resizable(False, False)
@@ -321,24 +264,25 @@ def perguntar_ao_fechar():
         pergunta.destroy()
         funcao()
 
-    ctk.CTkLabel(pergunta, text="Deseja realmente fechar?", font=("Segoe UI", 18, "bold"), text_color="white").pack(anchor="w", padx=22, pady=(20, 4))
-    ctk.CTkLabel(pergunta, text="Em segundo plano, a sobreposição continua ativa e o app fica perto do relógio.", font=("Segoe UI", 13), text_color="gray", wraplength=370, justify="left").pack(anchor="w", padx=22)
-    linha = ctk.CTkFrame(pergunta, fg_color="transparent")
+    tema.texto(pergunta, "Deseja realmente fechar?", 18, True).pack(anchor="w", padx=22, pady=(20, 4))
+    tema.texto(pergunta, "Em segundo plano, a sobreposição continua ativa e o app fica perto do relógio.", 13, cor=tema.CINZA, wraplength=370, justify="left").pack(anchor="w", padx=22)
+    linha = tema.vazio(pergunta)
     linha.pack(side="bottom", fill="x", padx=22, pady=20)
-    ctk.CTkButton(linha, text="Deixar em segundo plano", command=lambda: responder(ir_para_segundo_plano), fg_color=ROXO, hover_color=ROXO_ESCURO).pack(side="left")
-    ctk.CTkButton(linha, text="Fechar", width=90, command=lambda: responder(fechar_de_vez), fg_color=CARTAO, hover_color="#3f3f4a").pack(side="right")
+    tema.botao(linha, "Deixar em segundo plano", lambda: responder(ir_para_segundo_plano), True).pack(side="left")
+    tema.botao(linha, "Fechar", lambda: responder(fechar_de_vez), width=90).pack(side="right")
+    tema.pintar_barra_do_titulo(pergunta, tema.FUNDO)
     pergunta.after(100, pergunta.grab_set)
 
 
 janela.protocol("WM_DELETE_WINDOW", perguntar_ao_fechar)
 
 # ----- Atualização pelo GitHub -----
-botao_atualizar = ctk.CTkButton(menu, text="", fg_color=ROXO, hover_color=ROXO_ESCURO, height=40)
+botao_atualizar = tema.botao(menu, "", None, True, "baixar", height=40)
 
 
 def oferecer(dados):
     botao_atualizar.configure(text=f"Atualizar para {dados['versao']}", state="normal", command=lambda: comecar_atualizacao(dados))
-    botao_atualizar.pack(side="bottom", fill="x", padx=10, pady=5)
+    botao_atualizar.pack(side="bottom", fill="x", padx=12, pady=5)
 
 
 def procurar_atualizacao():
@@ -387,7 +331,8 @@ if NO_EXE:
     janela.after(5000, atualizador.limpar)
     threading.Thread(target=procurar_atualizacao, daemon=True).start()
 
-abrir_inicio()
+abrir("Início")
 atualizar()
 ler_recados()
+janela.after(50, lambda: tema.pintar_barra_do_titulo(janela, tema.LATERAL))
 janela.mainloop()
