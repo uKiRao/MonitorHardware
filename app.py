@@ -15,10 +15,12 @@ from HardwareMonitor.Util import OpenComputer
 from PIL import Image
 
 import atualizador
+import caixa_preta
 import instalacao
 import tema
 from aba_configuracoes import AbaConfiguracoes
 from aba_desempenho import AbaDesempenho
+from aba_quedas import AbaQuedas
 from aba_temperaturas import AbaTemperaturas
 from historico import INTERVALO, AbaHistorico
 from inicio import AbaInicio
@@ -28,7 +30,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.6.1"
+VERSAO = "1.7.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -233,6 +235,7 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
 aba_inicio = criar_aba("Início", "inicio", lambda: mostrar_inicio())
 aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atualizar())
 aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
+aba_quedas = criar_aba("Desligamentos", "quedas")
 aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
 aba_jogos = criar_aba("Jogos", "jogos", lambda: jogos.ao_abrir())
 aba_desempenho = criar_aba("Desempenho", "desempenho", lambda: desempenho.ao_abrir())
@@ -276,6 +279,27 @@ configuracoes = AbaConfiguracoes(aba_configuracoes, recados, VERSAO, NO_EXE)
 tema.texto(menu, f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", 11, cor="#8b8b99", justify="left").pack(side="bottom", anchor="w", padx=18, pady=14)
 
 
+# ----- Se o PC desligou sozinho da última vez -----
+queda_nova = False
+
+
+def achou_queda(relatorio):
+    """Mostra na hora, ou avisa perto do relógio se o app estiver em segundo plano."""
+    global queda_nova
+    if icone is None:
+        abrir("Desligamentos")
+        return
+    queda_nova = True
+    try:
+        icone.notify("Clique no ícone roxo para ver o que aconteceu.", f"Seu PC desligou sozinho: {relatorio['titulo']}")
+    except Exception:
+        pass  # sem aviso, ainda aparece quando a janela abrir
+
+
+gravador = caixa_preta.Gravador()
+desligamentos = AbaQuedas(aba_quedas, recados, achou_queda)
+
+
 # ----- Atualizar os números -----
 uso_agora = None  # o último uso lido, para o Início já abrir certo
 
@@ -295,6 +319,7 @@ def atualizar():
     programas_gpu = leitor_gpu.ler(leitor.nomes)
     uso_cpu = psutil.cpu_percent()
     historico.guardar(uso_cpu, leitor_gpu.uso_total, programas_cpu, programas_gpu)
+    gravador.guardar(temperaturas.lista, uso_cpu, leitor_gpu.uso_total, memoria.percent, programas_cpu, programas_gpu)
     sobreposicao.atualizar(memoria.percent)
     desempenho.vigiar(leitor.nomes, leitor.memorias, programas_gpu)
     uso_agora = [uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB"
@@ -325,16 +350,20 @@ icone = None
 
 def fechar_de_vez():
     desempenho.desfazer()
+    gravador.terminar()
     if icone is not None:
         icone.stop()
     janela.destroy()
 
 
 def voltar():
-    global icone
+    global icone, queda_nova
     if icone is not None:
         icone.stop()
         icone = None
+    if queda_nova:
+        queda_nova = False
+        abrir("Desligamentos")
     janela.deiconify()
     janela.lift()
     janela.focus_force()
