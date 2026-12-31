@@ -72,7 +72,7 @@ def propriedades():
 class MedidorDeFps:
     def __init__(self):
         self.ligado = False
-        self.quadros = {}  # (processo, fonte, tela do jogo): horários dos quadros que chegaram
+        self.quadros = []  # os quadros que chegaram: (processo, fonte, tela do jogo, horário)
         self.ultimos = {}  # o último quadro da leitura anterior
         self.receber = AO_AVISAR(self.chegou)  # precisa ficar guardado enquanto o Windows usa
 
@@ -99,7 +99,7 @@ class MedidorDeFps:
         if self.aberta.value == 0xFFFFFFFFFFFFFFFF:
             self.parar_sessao()
             return False
-        self.quadros, self.ultimos = {}, {}
+        self.quadros, self.ultimos = [], {}
         self.ligado = True
         threading.Thread(target=lambda: advapi32.ProcessTrace(ctypes.byref(self.aberta), 1, None, None), daemon=True).start()
         return True
@@ -126,13 +126,17 @@ class MedidorDeFps:
                 tela, opcoes = struct.unpack("<QI", ctypes.string_at(dados, 12))
                 if opcoes & 1:
                     return  # é só um teste do jogo, não um quadro
-        self.quadros.setdefault((processo, fonte, tela), []).append(hora)
+        self.quadros.append((processo, fonte, tela, hora))  # um passo só: a leitura nunca pega pela metade
 
     # ----- Ler -----
     def ler(self, processo):
         """Devolve (FPS, [tempo de cada quadro em milésimos]) desde a última leitura, ou (None, [])."""
-        quadros, self.quadros = self.quadros, {}
-        do_jogo = [(chave, horas) for chave, horas in quadros.items() if chave[0] == processo]
+        quadros, self.quadros = self.quadros, []
+        separados = {}
+        for dono, fonte, tela, hora in quadros:
+            if dono == processo:
+                separados.setdefault((dono, fonte, tela), []).append(hora)
+        do_jogo = list(separados.items())
         ultimos, self.ultimos = self.ultimos, {chave: max(horas) for chave, horas in do_jogo}
         if not do_jogo:
             self.ultimos = {chave: hora for chave, hora in ultimos.items() if chave[0] == processo}

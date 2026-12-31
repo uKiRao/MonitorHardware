@@ -37,7 +37,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.9.2"
+VERSAO = "1.9.3"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -345,6 +345,7 @@ partidas = AbaPartidas(aba_partidas, janela, ICONE, gravador_de_partidas)
 
 def ver_fps():
     """Só escuta o Windows quando alguém vai usar o FPS."""
+    janela.after(1000, ver_fps)  # fica no começo: se uma leitura falhar, a próxima acontece
     if sobreposicao.quer_fps() or gravador_de_partidas.atual is not None:
         if medidor_de_fps.ligar():
             na_frente = jogando.programa_na_frente()
@@ -358,7 +359,6 @@ def ver_fps():
                 atual.quadros(tempos)
     else:
         medidor_de_fps.desligar()
-    janela.after(1000, ver_fps)
 
 tema.texto(menu, f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", 11, cor="#8b8b99", justify="left").pack(side="bottom", anchor="w", padx=18, pady=14)
 
@@ -405,7 +405,7 @@ def atualizar():
     historico.guardar(uso_cpu, leitor_gpu.uso_total, programas_cpu, programas_gpu)
     gravador.guardar(temperaturas.lista, uso_cpu, leitor_gpu.uso_total, memoria.percent, programas_cpu, programas_gpu)
     sobreposicao.atualizar(memoria.percent)
-    jogo = detector.ler(leitor.nomes, programas_gpu)
+    jogo = detector.ler(leitor.nomes, leitor_gpu.processos)
     desempenho.vigiar(leitor.nomes, leitor.memorias, jogo)
     gravador_de_partidas.vigiar(detector.jogo, temperaturas, [uso_cpu, leitor_gpu.uso_total, memoria.percent])
     aviso_de_calor.vigiar()

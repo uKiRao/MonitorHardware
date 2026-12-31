@@ -11,7 +11,9 @@ user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 user32.MonitorFromWindow.restype = ctypes.c_void_p
 user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
 
+SO_MAXIMIZADA = 0x01C00000  # maximizada e com barra de título
 USO_MINIMO = 15  # quanto da placa de vídeo o programa precisa usar
 LEITURAS = 2  # quantas vezes seguidas, para não confundir com algo rápido
 # Também ocupam a tela toda e usam a placa, mas não são jogos.
@@ -47,6 +49,9 @@ def programa_em_tela_cheia():
     janela = user32.GetForegroundWindow()
     if not janela:
         return None
+    # Num monitor sem barra de tarefas, uma janela maximizada também cobre a tela toda.
+    if user32.GetWindowLongW(janela, -16) & SO_MAXIMIZADA == SO_MAXIMIZADA:
+        return None
     lugar, info = wintypes.RECT(), InfoDoMonitor()
     info.tamanho = ctypes.sizeof(info)
     monitor = user32.MonitorFromWindow(janela, 2)
@@ -66,20 +71,19 @@ class DetectorDeJogo:
         self.suspeito = None
         self.vezes = 0
 
-    def ler(self, nomes, programas_gpu):
-        """Devolve o nome do jogo aberto, ou None. O jogo continua valendo se a pessoa der alt+tab."""
-        if self.jogo is not None:
-            if nomes.get(self.jogo[0]) == self.jogo[1]:
-                return self.jogo[1]
+    def ler(self, nomes, usos):
+        """Recebe {processo: nome} e {processo: uso da placa}. Devolve o nome do jogo aberto, ou None.
+        O jogo continua valendo se a pessoa der alt+tab, até ele fechar ou outro jogo entrar em tela cheia."""
+        if self.jogo is not None and nomes.get(self.jogo[0]) != self.jogo[1]:
             self.jogo = None
         numero = programa_em_tela_cheia()
         nome = nomes.get(numero)
-        if nome is None or nome.lower() in NAO_SAO_JOGOS or dict(programas_gpu).get(nome, 0) < USO_MINIMO:
+        # O uso é do próprio dono da janela: nos navegadores e parecidos, quem desenha é outro processo.
+        if nome is None or (numero, nome) == self.jogo or nome.lower() in NAO_SAO_JOGOS or usos.get(numero, 0) < USO_MINIMO:
             self.suspeito, self.vezes = None, 0
-            return None
-        self.vezes = self.vezes + 1 if self.suspeito == numero else 1
-        self.suspeito = numero
-        if self.vezes >= LEITURAS:
-            self.jogo = numero, nome
-            return nome
-        return None
+        else:
+            self.vezes = self.vezes + 1 if self.suspeito == numero else 1
+            self.suspeito = numero
+            if self.vezes >= LEITURAS:
+                self.jogo = numero, nome
+        return None if self.jogo is None else self.jogo[1]
