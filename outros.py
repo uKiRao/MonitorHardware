@@ -30,7 +30,7 @@ JOGOS = [
         "site": "https://www.epicgames.com/help/c-202300000001636/a202300000012731",
     },
     {
-        "nome": "Rocket League", "apelidos": "epic",
+        "nome": "Rocket League", "apelidos": "epic", "steam": 252950,  # saiu da loja, mas os guias continuam lá
         "capa": "https://store-images.s-microsoft.com/image/apps.28938.65187692735347017.cfcf06d0-506a-450c-833b-93f1ec288265.59c2aca9-8be9-4889-b4d5-927dee5deaa8?w=600",
         "minimo": {"cpu": "Dual Core de 2.5 GHz", "gpu": "GeForce GTX 760 ou AMD Radeon R9 270X", "ram": "4 GB", "disco": "20 GB"},
         "recomendado": {"cpu": "Quad Core de 3.0 GHz", "gpu": "GeForce GTX 1060 ou AMD Radeon RX 470", "ram": "8 GB", "disco": "20 GB"},

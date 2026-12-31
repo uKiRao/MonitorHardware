@@ -26,7 +26,7 @@ ICONES = {
     "inicio": "E80F", "temperatura": "E9CA", "historico": "E81C", "sobreposicao": "E7F4", "jogos": "E7FC", "desempenho": "EC4A",
     "cpu": "E950", "gpu": "E964", "ram": "E81E", "cores": "E790", "pesquisar": "E721", "voltar": "E72B", "site": "E8A7",
     "baixar": "E896", "copiar": "E8C8", "aviso": "E7BA", "mover": "E7C2", "pico": "E945", "desfazer": "E72C", "verificar": "E895",
-    "devagar": "EC48", "quedas": "E7E8", "partidas": "E9D2", "gravar": "E7C8", "parar": "E71A", "apagar": "E74D", "medio": "EC49", "programas": "E71D", "ajustes": "E713",
+    "devagar": "EC48", "quedas": "E7E8", "partidas": "E9D2", "gravar": "E7C8", "parar": "E71A", "apagar": "E74D", "guias": "E82D", "video": "E714", "medio": "EC49", "programas": "E71D", "ajustes": "E713",
 }
 FONTE_DE_ICONES = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "segmdl2.ttf")
 

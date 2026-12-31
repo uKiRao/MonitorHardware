@@ -22,6 +22,7 @@ import jogando
 import tema
 from aba_configuracoes import AbaConfiguracoes
 from aba_desempenho import AbaDesempenho
+from aba_guias import AbaGuias
 from aba_partidas import AbaPartidas
 from aba_quedas import AbaQuedas
 from aba_temperaturas import AbaTemperaturas
@@ -36,7 +37,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.8.0"
+VERSAO = "1.9.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -264,8 +265,8 @@ janela.bind("<Configure>", janela_mudou, add="+")
 def criar_aba(nome, icone_do_botao, ao_abrir=None):
     """Cria a tela e o botão dela no menu."""
     linha = tema.vazio(menu)
-    linha.pack(fill="x", pady=2)
-    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=42, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
+    linha.pack(fill="x", pady=1)
+    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=38, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
     botao.pack(side="left", fill="x", expand=True, padx=12)
     tela = ctk.CTkFrame(conteudo, corner_radius=0, fg_color=tema.FUNDO)
     tema.guardar_desenho(tela)
@@ -283,6 +284,7 @@ aba_partidas = criar_aba("Partidas", "partidas", lambda: partidas.atualizar())
 aba_quedas = criar_aba("Desligamentos", "quedas")
 aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
 aba_jogos = criar_aba("Jogos", "jogos", lambda: jogos.ao_abrir())
+aba_guias = criar_aba("Guias", "guias", lambda: guias.ao_abrir())
 aba_desempenho = criar_aba("Desempenho", "desempenho", lambda: desempenho.ao_abrir())
 aba_configuracoes = criar_aba("Configurações", "ajustes")
 
@@ -317,6 +319,7 @@ inicio = AbaInicio(aba_inicio, temperaturas, historico, pecas, abrir_temperatura
 sobreposicao = Sobreposicao(janela, aba_sobreposicao, temperaturas, abrir_temperaturas)
 escolhas = AbaTemperaturas(aba_temperaturas, temperaturas, sobreposicao.espiar_escolha)
 jogos = AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu))
+guias = AbaGuias(aba_guias, recados)
 
 desempenho = AbaDesempenho(aba_desempenho, janela, ICONE)
 configuracoes = AbaConfiguracoes(aba_configuracoes, recados, VERSAO, NO_EXE)
