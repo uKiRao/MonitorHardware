@@ -81,7 +81,6 @@ class AbaHistorico:
         self.lista_cpu = self.criar_lista(colunas, 0, COR_CPU)
         self.lista_gpu = self.criar_lista(colunas, 1, COR_GPU)
         temperaturas.ao_mudar_lista.append(self.preencher_menus)
-        temperaturas.ao_mudar_escolhas.append(self.desenhar)
         self.preencher_menus()
 
     # ----- Qual temperatura cada linha mostra -----
@@ -141,8 +140,6 @@ class AbaHistorico:
             if item.valor is not None:
                 leituras[self.chaves[item.chave]] = item.valor
         self.momentos.append(Momento(time.time(), leituras, uso_cpu, uso_gpu, programas_cpu, programas_gpu))
-        if self.quadro.winfo_viewable():  # só gasta tempo desenhando se a aba estiver aberta
-            self.desenhar()
 
     def ultimos(self, chave, segundos):
         """Os valores mais recentes: [(posição de 0 a 1, valor), ...]. Serve aos gráficos do Início."""

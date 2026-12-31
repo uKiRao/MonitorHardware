@@ -14,6 +14,7 @@ class AbaInicio:
         self.aba, self.temperaturas, self.historico = aba, temperaturas, historico
         self.abrir_temperaturas = abrir_temperaturas
         self.quadros = {}  # chave da temperatura: as partes do cartão dela
+        self.montar_depois = None
 
         topo = tema.vazio(aba)
         topo.pack(fill="x", pady=(0, 8))
@@ -37,7 +38,7 @@ class AbaInicio:
         self.botao_diagnostico = tema.botao(aba, "Copiar diagnóstico", copiar_diagnostico, nome_do_icone="copiar", height=30)
         self.botao_diagnostico.pack(side="bottom", anchor="e", pady=(0, 16))
 
-        temperaturas.ao_mudar_escolhas.append(self.montar)
+        temperaturas.ao_mudar_escolhas.append(self.mudou)
         temperaturas.ao_mudar_lista.append(self.montar)
         self.area.bind("<Configure>", lambda evento: self.desenhar_graficos())
         self.montar()
@@ -66,7 +67,15 @@ class AbaInicio:
             medidor["anel"].configure(image=ctk.CTkImage(desenho, size=(88, 88)), text="--" if novo is None else f"{novo}%")
 
     # ----- Temperaturas -----
+    def mudou(self):
+        """A pessoa trocou algo na aba Temperaturas. Espera um pouco para o clique dela não travar."""
+        if self.montar_depois is None and [t.chave for t in self.temperaturas.visiveis("app")] != list(self.quadros):
+            self.montar_depois = self.aba.after(300, self.montar)
+
     def montar(self):
+        if self.montar_depois is not None:
+            self.aba.after_cancel(self.montar_depois)
+            self.montar_depois = None
         for item in self.area.winfo_children():
             item.destroy()
         self.quadros = {}
@@ -104,6 +113,9 @@ class AbaInicio:
         self.atualizar()
 
     def atualizar(self):
+        if self.montar_depois is not None:
+            self.montar()  # termina chamando atualizar() de novo
+            return
         for quadro in self.quadros.values():
             item = quadro["item"]
             quadro["valor"].configure(text=escrever(item), text_color=self.temperaturas.cor(item))

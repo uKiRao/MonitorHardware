@@ -84,6 +84,14 @@ def rolagem(dono, **opcoes):
     return ctk.CTkScrollableFrame(dono, **({"fg_color": "transparent", "corner_radius": 0, "scrollbar_button_color": "#3a3a48", "scrollbar_button_hover_color": ROXO} | opcoes))
 
 
+def guardar_desenho(tela):
+    """Faz o Windows guardar o desenho da aba, assim ela volta para a frente já pronta."""
+    user32 = ctypes.windll.user32
+    numero = ctypes.c_void_p(tela.winfo_id())
+    user32.SetWindowLongW(numero, -20, user32.GetWindowLongW(numero, -20) | 0x80000)  # WS_EX_LAYERED
+    user32.SetLayeredWindowAttributes(numero, 0, 255, 2)
+
+
 def pintar_barra_do_titulo(janela, cor):
     """No Windows 11, a barra de cima fica da cor do app. No 10, nada muda."""
     vermelho, verde, azul = (int(cor[i:i + 2], 16) for i in (1, 3, 5))

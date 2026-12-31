@@ -24,7 +24,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.5.0"
+VERSAO = "1.5.1"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 
@@ -97,34 +97,96 @@ tema.texto(marca, "Monitor de\nHardware", 14, True, justify="left", height=36).p
 conteudo = ctk.CTkFrame(janela, corner_radius=0, fg_color=tema.FUNDO)
 conteudo.pack(side="left", fill="both", expand=True)
 
-titulo = tema.texto(conteudo, "Início", 26, True, height=36)
-titulo.pack(anchor="w", padx=26, pady=(22, 14))
-
 # ----- Recados de outras partes do app -----
 # O ícone e o download rodam separados da janela, então deixam aqui o que ela deve fazer.
 recados = queue.Queue()
 
 # ----- Trocar de aba -----
+# Todas as abas ficam desenhadas uma atrás da outra. Trocar é só trazer a certa para a frente.
 abas = {}  # nome: (tela, botão do menu, marca roxa, ícone, o que fazer ao abrir)
 aba_aberta = None
+espera_do_tamanho = None
+
+
+def pintar_botao(nome, aberta):
+    _, botao, marca_roxa, icone_do_botao, _ = abas[nome]
+    if aberta:
+        botao.configure(fg_color=tema.ROXO_SUAVE, text_color=tema.TEXTO, image=tema.icone(icone_do_botao, 18, tema.ROXO_CLARO))
+    else:
+        botao.configure(fg_color="transparent", text_color=tema.CINZA, image=tema.icone(icone_do_botao, 18, tema.CINZA))
+    marca_roxa.configure(fg_color=tema.ROXO if aberta else tema.LATERAL)
+
+
+def colocar(tela):
+    if not tela.winfo_manager():
+        tela.place(relwidth=1, relheight=1)
 
 
 def abrir(nome):
     global aba_aberta
-    if aba_aberta is not None:
-        tela, botao, marca_roxa, icone_do_botao, _ = abas[aba_aberta]
-        tela.pack_forget()
-        botao.configure(fg_color="transparent", text_color=tema.CINZA, image=tema.icone(icone_do_botao, 18, tema.CINZA), font=tema.letra(14))
-        marca_roxa.configure(fg_color=tema.LATERAL)
-    aba_aberta = nome
-    tela, botao, marca_roxa, icone_do_botao, ao_abrir = abas[nome]
-    titulo.configure(text=nome)
-    tela.pack(fill="both", expand=True, padx=26)
-    botao.configure(fg_color=tema.ROXO_SUAVE, text_color=tema.TEXTO, image=tema.icone(icone_do_botao, 18, tema.ROXO_CLARO), font=tema.letra(14, True))
-    marca_roxa.configure(fg_color=tema.ROXO)
-    janela.update_idletasks()
+    if nome == aba_aberta:
+        return
+    anterior, aba_aberta = aba_aberta, nome
+    tela, *_, ao_abrir = abas[nome]
+    colocar(tela)
+    # Primeiro deixa a aba pronta lá atrás, depois mostra.
     if ao_abrir is not None:
         ao_abrir()
+    janela.update_idletasks()
+    tela.lift()
+    if anterior is not None:
+        pintar_botao(anterior, False)
+    pintar_botao(nome, True)
+    janela.update_idletasks()
+
+
+def na_tela(nome):
+    """A aba está aberta e a janela não está minimizada nem em segundo plano."""
+    return aba_aberta == nome and abas[nome][0].winfo_viewable()
+
+
+def guardar_escondidas():
+    """Tira as abas de trás enquanto a janela muda de tamanho, para só a da frente ser redesenhada."""
+    global espera_do_tamanho
+    for nome, (tela, *_) in abas.items():
+        if nome != aba_aberta:
+            tela.place_forget()
+    if espera_do_tamanho is not None:
+        janela.after_cancel(espera_do_tamanho)
+    espera_do_tamanho = janela.after(300, esperar_parar)
+
+
+def esperar_parar():
+    """Redesenhar demora, então conta mais um pouco depois dele para ver se a janela parou mesmo."""
+    global espera_do_tamanho
+    espera_do_tamanho = janela.after(300, devolver_escondidas)
+
+
+def devolver_escondidas():
+    """Põe de volta uma aba por vez, atrás da que está aberta."""
+    global espera_do_tamanho
+    espera_do_tamanho = None
+    if not conteudo.winfo_viewable():
+        return
+    for tela, *_ in abas.values():
+        if not tela.winfo_manager():
+            colocar(tela)
+            tela.lower(abas[aba_aberta][0])
+            espera_do_tamanho = janela.after(60, devolver_escondidas)
+            return
+
+
+tamanho_da_janela = None
+
+
+def janela_mudou(evento):
+    global tamanho_da_janela
+    if evento.widget is janela and (evento.width, evento.height) != tamanho_da_janela:
+        tamanho_da_janela = evento.width, evento.height
+        guardar_escondidas()
+
+
+janela.bind("<Configure>", janela_mudou, add="+")
 
 
 def criar_aba(nome, icone_do_botao, ao_abrir=None):
@@ -135,11 +197,16 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
     marca_roxa.pack(side="left", padx=(0, 8))
     botao = ctk.CTkButton(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=42, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
     botao.pack(side="left", fill="x", expand=True, padx=(0, 12))
-    abas[nome] = (tema.vazio(conteudo), botao, marca_roxa, icone_do_botao, ao_abrir)
-    return abas[nome][0]
+    tela = ctk.CTkFrame(conteudo, corner_radius=0, fg_color=tema.FUNDO)
+    tema.guardar_desenho(tela)
+    tema.texto(tela, nome, 26, True, height=36).pack(anchor="w", padx=26, pady=(22, 14))
+    dentro = tema.vazio(tela)
+    dentro.pack(fill="both", expand=True, padx=26)
+    abas[nome] = (tela, botao, marca_roxa, icone_do_botao, ao_abrir)
+    return dentro
 
 
-aba_inicio = criar_aba("Início", "inicio", lambda: inicio.atualizar())
+aba_inicio = criar_aba("Início", "inicio", lambda: mostrar_inicio())
 aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atualizar())
 aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
 aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
@@ -188,7 +255,17 @@ tema.texto(menu, f"Versão {VERSAO}\nSensores por\nLibreHardwareMonitor", 11, co
 
 
 # ----- Atualizar os números -----
+uso_agora = None  # o último uso lido, para o Início já abrir certo
+
+
+def mostrar_inicio():
+    if uso_agora is not None:
+        inicio.mostrar_uso(*uso_agora)
+    inicio.atualizar()
+
+
 def atualizar():
+    global uso_agora
     sensores.Update()
     temperaturas.atualizar()
     memoria = psutil.virtual_memory()
@@ -197,10 +274,12 @@ def atualizar():
     uso_cpu = psutil.cpu_percent()
     historico.guardar(uso_cpu, leitor_gpu.uso_total, programas_cpu, programas_gpu)
     sobreposicao.atualizar(memoria.percent)
-    if aba_inicio.winfo_viewable():
-        inicio.mostrar_uso([uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB")
-        inicio.atualizar()
-    if aba_temperaturas.winfo_viewable():
+    uso_agora = [uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB"
+    if na_tela("Histórico"):
+        historico.desenhar()
+    if na_tela("Início"):
+        mostrar_inicio()
+    if na_tela("Temperaturas"):
         escolhas.atualizar()
     janela.after(INTERVALO * 1000, atualizar)
 
@@ -334,5 +413,6 @@ if NO_EXE:
 abrir("Início")
 atualizar()
 ler_recados()
+janela.after(1500, jogos.ao_abrir)  # já deixa as capas prontas
 janela.after(50, lambda: tema.pintar_barra_do_titulo(janela, tema.LATERAL))
 janela.mainloop()
