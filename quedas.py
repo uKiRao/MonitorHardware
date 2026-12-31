@@ -53,12 +53,12 @@ def hora_do_windows(texto):
     return calendar.timegm(time.strptime(texto[:19], "%Y-%m-%dT%H:%M:%S"))
 
 
-def ler_eventos():
+def ler_eventos(registro="System", fontes=FONTES, dias=DIAS):
     """[{"fonte", "numero", "hora", "dados", "binario"}, ...] dos últimos dias."""
-    desde = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - DIAS * 86400))
-    filtros = " or ".join(f"(Provider[@Name='{nome}'] and {numeros})" for nome, numeros in FONTES)
+    desde = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - dias * 86400))
+    filtros = " or ".join(f"(Provider[@Name='{nome}'] and {numeros})" for nome, numeros in fontes)
     programa = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "wevtutil.exe")
-    pedido = [programa, "qe", "System", f"/q:*[System[({filtros}) and TimeCreated[@SystemTime>='{desde}']]]", "/f:xml", "/rd:true", "/c:300", "/uni:true"]
+    pedido = [programa, "qe", registro, f"/q:*[System[({filtros}) and TimeCreated[@SystemTime>='{desde}']]]", "/f:xml", "/rd:true", "/c:300", "/uni:true"]
     resposta = subprocess.run(pedido, capture_output=True, creationflags=SEM_JANELA, timeout=60)
     return entender(resposta.stdout.decode("utf-16", errors="replace").lstrip("\ufeff"))
 

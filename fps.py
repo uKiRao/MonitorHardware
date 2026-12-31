@@ -9,6 +9,7 @@ advapi32 = ctypes.WinDLL("advapi32")
 SESSAO = "MonitorHardware_FPS"
 JA_EXISTE = 183
 SEGUNDO = 10_000_000  # os horários vêm em pedacinhos de 100 nanossegundos
+DE_1601_A_1970 = 11_644_473_600  # o Windows conta os segundos desde 1601
 PAUSA = SEGUNDO  # mais de um segundo sem quadro é carregamento ou jogo minimizado, não FPS baixo
 
 # Quem avisa: (código, filtro, números dos avisos de "quadro pronto")
@@ -74,6 +75,7 @@ class MedidorDeFps:
         self.ligado = False
         self.quadros = []  # os quadros que chegaram: (processo, fonte, tela do jogo, horário)
         self.ultimos = {}  # o último quadro da leitura anterior
+        self.horas = []  # quando cada quadro da última leitura apareceu, em segundos
         self.receber = AO_AVISAR(self.chegou)  # precisa ficar guardado enquanto o Windows usa
 
     # ----- Ligar e desligar -----
@@ -131,7 +133,7 @@ class MedidorDeFps:
     # ----- Ler -----
     def ler(self, processo):
         """Devolve (FPS, [tempo de cada quadro em milésimos]) desde a última leitura, ou (None, [])."""
-        quadros, self.quadros = self.quadros, []
+        quadros, self.quadros, self.horas = self.quadros, [], []
         separados = {}
         for dono, fonte, tela, hora in quadros:
             if dono == processo:
@@ -151,6 +153,7 @@ class MedidorDeFps:
         horas = sorted(horas)
         if chave in ultimos:
             horas.insert(0, ultimos[chave])
+        self.horas = [hora / SEGUNDO - DE_1601_A_1970 for hora in horas]
         tempos = [(b - a) / 10_000 for a, b in zip(horas, horas[1:]) if 0 < b - a < PAUSA]
         return (1000 * len(tempos) / sum(tempos) if tempos else None), tempos
 

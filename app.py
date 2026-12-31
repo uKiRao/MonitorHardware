@@ -20,12 +20,14 @@ import caixa_preta
 import instalacao
 import jogando
 import tema
+import travadas
 from aba_configuracoes import AbaConfiguracoes
 from aba_desempenho import AbaDesempenho
 from aba_guias import AbaGuias
 from aba_partidas import AbaPartidas
 from aba_quedas import AbaQuedas
 from aba_temperaturas import AbaTemperaturas
+from aba_travamentos import AbaTravamentos
 from alerta import AvisoDeCalor, Faixa
 from fps import MedidorDeFps
 from historico import INTERVALO, AbaHistorico
@@ -37,7 +39,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.9.3"
+VERSAO = "1.10.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -266,7 +268,7 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
     """Cria a tela e o botão dela no menu."""
     linha = tema.vazio(menu)
     linha.pack(fill="x", pady=1)
-    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=38, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
+    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=36, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
     botao.pack(side="left", fill="x", expand=True, padx=12)
     tela = ctk.CTkFrame(conteudo, corner_radius=0, fg_color=tema.FUNDO)
     tema.guardar_desenho(tela)
@@ -281,6 +283,7 @@ aba_inicio = criar_aba("Início", "inicio", lambda: mostrar_inicio())
 aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atualizar())
 aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
 aba_partidas = criar_aba("Partidas", "partidas", lambda: partidas.atualizar())
+aba_travamentos = criar_aba("Travamentos", "travamentos", lambda: travamentos.atualizar())
 aba_quedas = criar_aba("Desligamentos", "quedas")
 aba_sobreposicao = criar_aba("Sobreposição", "sobreposicao")
 aba_jogos = criar_aba("Jogos", "jogos", lambda: jogos.ao_abrir())
@@ -343,10 +346,24 @@ gravador_de_partidas = Gravador(comecou_a_gravar, salvou_partida)
 partidas = AbaPartidas(aba_partidas, janela, ICONE, gravador_de_partidas)
 
 
+def comecou_a_analisar(nome):
+    faixa.mostrar(f"Analisando {nome}", "travamentos", tema.ROXO_CLARO)
+
+
+def terminou_de_analisar(resultado, fechou):
+    travamentos.terminou(resultado, fechou)
+    if resultado is not None and not fechou:
+        faixa.mostrar(f"Análise pronta: {resultado['titulo']}", "travamentos", tema.ROXO_CLARO)
+
+
+analise = travadas.Analise(recados, temperaturas, memoria_da_placa(gpu) * 1024**2 if gpu is not None else 0, comecou_a_analisar, terminou_de_analisar)
+travamentos = AbaTravamentos(aba_travamentos, recados, analise)
+
+
 def ver_fps():
     """Só escuta o Windows quando alguém vai usar o FPS."""
     janela.after(1000, ver_fps)  # fica no começo: se uma leitura falhar, a próxima acontece
-    if sobreposicao.quer_fps() or gravador_de_partidas.atual is not None:
+    if sobreposicao.quer_fps() or gravador_de_partidas.atual is not None or analise.coletor is not None:
         if medidor_de_fps.ligar():
             na_frente = jogando.programa_na_frente()
             alvo = detector.jogo[0] if detector.jogo is not None else na_frente
@@ -354,6 +371,7 @@ def ver_fps():
                 alvo = None
             valor, tempos = medidor_de_fps.ler(alvo)
             sobreposicao.mostrar_fps(valor)
+            analise.ver_quadros(alvo, na_frente, medidor_de_fps.horas)
             atual = gravador_de_partidas.atual
             if atual is not None and atual.numero == alvo == na_frente:  # minimizado, o jogo desenha menos de propósito
                 atual.quadros(tempos)
@@ -408,6 +426,7 @@ def atualizar():
     jogo = detector.ler(leitor.nomes, leitor_gpu.processos)
     desempenho.vigiar(leitor.nomes, leitor.memorias, jogo)
     gravador_de_partidas.vigiar(detector.jogo, temperaturas, [uso_cpu, leitor_gpu.uso_total, memoria.percent])
+    analise.vigiar(detector.jogo)
     aviso_de_calor.vigiar()
     uso_agora = [uso_cpu, leitor_gpu.uso_total, memoria.percent], f"{memoria.used / 1024**3:.1f} de {memoria.total / 1024**3:.1f} GB"
     if na_tela("Histórico"):
@@ -418,6 +437,8 @@ def atualizar():
         escolhas.atualizar()
     if na_tela("Partidas"):
         partidas.atualizar()
+    if na_tela("Travamentos"):
+        travamentos.atualizar()
     if na_tela("Desempenho"):
         desempenho.atualizar()
     janela.after(INTERVALO * 1000, atualizar)
