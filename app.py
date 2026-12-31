@@ -37,7 +37,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.9.1"
+VERSAO = "1.9.2"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC

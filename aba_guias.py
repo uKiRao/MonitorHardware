@@ -110,7 +110,7 @@ class AbaGuias(BuscaDeJogos):
         self.lista._parent_canvas.yview_moveto(0)
 
     def procurar(self):
-        numero = self.jogo[0]
+        numero, nome, _ = self.jogo
         pergunta = self.pergunta.get().strip()
         if numero is None:
             self.avisar("Este jogo não tem guias na Steam. Use o botão YouTube.")
@@ -119,26 +119,32 @@ class AbaGuias(BuscaDeJogos):
 
         def buscar():
             try:
-                return guias.procurar(numero, pergunta)
-            except guias.PedeIdade:
-                return None
+                return guias.procurar(numero, pergunta, nome)
+            except guias.Aviso as aviso:
+                return aviso
 
         self.buscar_na_internet(buscar, lambda achados: self.mostrar_guias(achados, numero, pergunta))
 
     def mostrar_guias(self, achados, numero, pergunta):
-        if not achados:
-            self.avisar("A Steam pede para confirmar a idade antes de mostrar os guias deste jogo." if achados is None else "Não achei nenhum guia.")
+        if isinstance(achados, guias.Aviso) or not achados:
+            self.avisar(str(achados) if achados else f"Não achei nenhum guia sobre “{pergunta}”." if pergunta else "Não achei nenhum guia.")
             tema.botao(self.lista, "Ver na Steam", lambda: webbrowser.open(guias.endereco(numero, pergunta)), True, nome_do_icone="site").pack(anchor="w", padx=4, pady=8)
             return
         self.limpar_lista()
         fotos = []
-        idioma = None
+        parte = None
         for guia in achados:
-            if guia.portugues != idioma:
-                tema.texto(self.lista, "Em português" if guia.portugues else "Em inglês", 14, True).pack(anchor="w", padx=4, pady=(4 if idioma is None else 10, 8))
-                idioma = guia.portugues
+            idioma = "Em português" if guia.portugues else "Em inglês"
+            if not pergunta:
+                nova = idioma
+            else:
+                nova = "Também falam disso" if guia.citado else "Guias sobre isso"
+            if nova != parte:
+                tema.texto(self.lista, nova, 14, True).pack(anchor="w", padx=4, pady=(4 if parte is None else 10, 8))
+                parte = nova
             titulo = guia.titulo if len(guia.titulo) <= 80 else guia.titulo[:78] + "..."
-            detalhes = [parte for parte in ("★" * guia.estrelas, guia.resumo[:76] + ("..." if len(guia.resumo) > 76 else "")) if parte]
+            resumo = f"Cita “{guia.citado}”" if guia.citado else guia.resumo[:64] + ("..." if len(guia.resumo) > 64 else "")
+            detalhes = [texto for texto in ("★" * guia.estrelas, idioma if pergunta else "", resumo) if texto]
             botao = tema.botao(self.lista, f"{titulo}\n{'  •  '.join(detalhes)}", lambda guia=guia: webbrowser.open(guias.link_do_guia(guia)), image=self.imagem(capas.com_inicial(guia.titulo, FOTO), FOTO), anchor="w", height=60, corner_radius=12, border_width=1, border_color=tema.BORDA, fg_color=CARTAO)
             botao._text_label.configure(justify="left")
             botao.pack(fill="x", pady=(0, 7))
