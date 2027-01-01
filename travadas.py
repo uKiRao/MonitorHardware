@@ -73,7 +73,7 @@ class Contadores:
     """Vários contadores do Windows em um pedido só."""
 
     def __init__(self, caminhos):
-        self.consulta, self.contadores = ctypes.c_void_p(), {}
+        self.consulta, self.contadores = ctypes.c_void_p(), dict.fromkeys(caminhos)
         placa.pdh.PdhOpenQueryW(None, None, ctypes.byref(self.consulta))
         for nome, caminho in caminhos.items():
             contador = ctypes.c_void_p()
@@ -84,7 +84,7 @@ class Contadores:
     def ler(self):
         """{nome: {parte: valor}}. O que o PC não tiver vem vazio."""
         placa.pdh.PdhCollectQueryData(self.consulta)
-        return {nome: self.ler_um(self.contadores.get(nome)) for nome in CONTADORES}
+        return {nome: self.ler_um(contador) for nome, contador in self.contadores.items()}
 
     def ler_um(self, contador):
         if contador is None:
@@ -412,15 +412,21 @@ def letra_do_disco(numero):
         return ""
 
 
-def e_hd(letra):
-    """Se o disco é do tipo que gira. Na dúvida, diz que não."""
+def perguntar_ao_disco(letra, pergunta, tamanho):
+    """Devolve a resposta do disco em bytes, ou vazio se ele não souber responder."""
     kernel32 = ctypes.WinDLL("kernel32")
     kernel32.CreateFileW.restype = ctypes.c_void_p
     disco = ctypes.c_void_p(kernel32.CreateFileW(f"\\\\.\\{letra}", 0, 3, None, 3, 0, None))
-    pedido, resposta, lidos = struct.pack("<II4x", 7, 0), ctypes.create_string_buffer(12), ctypes.c_ulong()
-    deu = kernel32.DeviceIoControl(disco, 0x2D1400, pedido, 12, resposta, 12, ctypes.byref(lidos), None)
+    pedido, resposta, lidos = struct.pack("<II4x", pergunta, 0), ctypes.create_string_buffer(tamanho), ctypes.c_ulong()
+    deu = kernel32.DeviceIoControl(disco, 0x2D1400, pedido, 12, resposta, tamanho, ctypes.byref(lidos), None)
     kernel32.CloseHandle(disco)
-    return bool(deu and resposta.raw[8])
+    return resposta.raw[:lidos.value] if deu else b""
+
+
+def e_hd(letra):
+    """Se o disco é do tipo que gira, ou None se ele não disser."""
+    resposta = perguntar_ao_disco(letra, 7, 12)
+    return bool(resposta[8]) if len(resposta) > 8 else None
 
 
 # ----- O botão Analisar -----

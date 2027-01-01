@@ -8,6 +8,7 @@ from PIL import Image, ImageTk
 import config
 import letras
 import tema
+from discos import Disco, escrever_uso
 from temperaturas import escrever
 
 FUNDO_AO_MOVER = "#2b1a52"
@@ -42,10 +43,10 @@ def entre(valor, menor, maior):
 
 
 class Sobreposicao:
-    def __init__(self, janela, aba, temperaturas, abrir_temperaturas):
-        self.aba, self.temperaturas = aba, temperaturas
+    def __init__(self, janela, aba, temperaturas, discos, abrir_temperaturas, abrir_discos):
+        self.aba, self.temperaturas, self.discos = aba, temperaturas, discos
         self.numeros = {"fps": None, "ram": None}
-        self.linhas = []  # (temperatura, "fps" ou "ram", nome curto)
+        self.linhas = []  # (temperatura, disco, "fps" ou "ram", nome curto)
         self.pintado = None  # o que está desenhado agora, para só refazer quando mudar
         self.tamanho_dela = 1, 1
         self.papel_de_parede = None
@@ -71,6 +72,7 @@ class Sobreposicao:
         self.chave_fps = self.criar_chave(esquerda, "FPS", "fps")
         self.chave_ram = self.criar_chave(esquerda, "RAM em uso", "ram")
         tema.botao(esquerda, "Escolher temperaturas", abrir_temperaturas, nome_do_icone="temperatura").pack(fill="x", padx=18, pady=(8, 0))
+        tema.botao(esquerda, "Escolher discos", abrir_discos, nome_do_icone="discos").pack(fill="x", padx=18, pady=(8, 0))
         self.texto_tamanho = tema.texto(esquerda, "", 14)
         self.texto_tamanho.pack(anchor="w", padx=18, pady=(22, 2))
         self.barra = tema.barra(esquerda, MENOR, MAIOR, self.mudar_tamanho)
@@ -94,8 +96,9 @@ class Sobreposicao:
         self.tela.bind("<ButtonRelease-1>", self.soltar_na_miniatura)
         self.botao_mover = tema.botao(direita, "Arrastar direto na tela", self.alternar_mover, nome_do_icone="mover")
         self.botao_mover.pack(anchor="w", padx=18, pady=(12, 18))
-        temperaturas.ao_mudar_escolhas.append(self.aplicar)
-        temperaturas.ao_mudar_lista.append(self.aplicar)
+        for fonte in (temperaturas, discos):
+            fonte.ao_mudar_escolhas.append(self.aplicar)
+            fonte.ao_mudar_lista.append(self.aplicar)
         self.aplicar()
 
     # ----- Partes repetidas -----
@@ -153,12 +156,13 @@ class Sobreposicao:
         self.desenhar()
 
     def aplicar(self):
-        """Refaz as linhas: o FPS, uma para cada temperatura escolhida, e a RAM no fim."""
+        """Refaz as linhas: o FPS, as temperaturas escolhidas, a RAM e os discos escolhidos."""
         itens = [(item, item.curto) for item in self.temperaturas.visiveis("jogo")]
         if self.ligadas["fps"]:
             itens.insert(0, ("fps", "FPS"))
         if self.ligadas["ram"]:
             itens.append(("ram", "RAM"))
+        itens += [(disco, disco.curto) for disco in self.discos.visiveis()]
         self.linhas = itens
         self.texto_tamanho.configure(text=f"Tamanho: {self.tamanho}")
         self.escrever_linhas()
@@ -171,6 +175,8 @@ class Sobreposicao:
             if isinstance(item, str):
                 numero = self.numeros[item]
                 linhas.append((curto, "--" if numero is None else f"{numero:.0f}" + ("%" if item == "ram" else ""), "white"))
+            elif isinstance(item, Disco):
+                linhas.append((curto, escrever_uso(item), "white"))
             else:
                 linhas.append((curto, escrever(item), self.temperaturas.cor(item)))
         pontos = max(8, round(self.tamanho * self.janela.winfo_fpixels("1p")))  # acompanha o zoom do Windows

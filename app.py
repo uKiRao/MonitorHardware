@@ -23,12 +23,14 @@ import tema
 import travadas
 from aba_configuracoes import AbaConfiguracoes
 from aba_desempenho import AbaDesempenho
+from aba_discos import AbaDiscos
 from aba_guias import AbaGuias
 from aba_partidas import AbaPartidas
 from aba_quedas import AbaQuedas
 from aba_temperaturas import AbaTemperaturas
 from aba_travamentos import AbaTravamentos
 from alerta import AvisoDeCalor, Faixa
+from discos import Discos, escrever_uso
 from fps import MedidorDeFps
 from historico import INTERVALO, AbaHistorico
 from inicio import AbaInicio
@@ -39,7 +41,7 @@ from processos import LeitorDeProcessos
 from sobreposicao import Sobreposicao
 from temperaturas import Temperaturas
 
-VERSAO = "1.10.1"
+VERSAO = "1.11.0"
 ICONE = Path(__file__).parent / "icone.ico"
 NO_EXE = getattr(sys, "frozen", False)
 NA_BANDEJA = instalacao.SEGUNDO_PLANO in sys.argv  # aberto pelo Windows ao ligar o PC
@@ -107,6 +109,7 @@ def nome_da_peca(peca):
 cpu = achar_cpu()
 gpu = achar_gpu()
 temperaturas = Temperaturas(sensores, nome_da_peca(gpu))
+discos = Discos()
 
 # ----- Janela -----
 ctk.set_appearance_mode("dark")
@@ -268,7 +271,7 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
     """Cria a tela e o botão dela no menu."""
     linha = tema.vazio(menu)
     linha.pack(fill="x", pady=1)
-    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=36, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
+    botao = animacoes.Botao(linha, text="  " + nome, command=lambda: abrir(nome), image=tema.icone(icone_do_botao, 18, tema.CINZA), anchor="w", height=32, corner_radius=10, font=tema.letra(14), fg_color="transparent", hover_color="#1c1c26", text_color=tema.CINZA)
     botao.pack(side="left", fill="x", expand=True, padx=12)
     tela = ctk.CTkFrame(conteudo, corner_radius=0, fg_color=tema.FUNDO)
     tema.guardar_desenho(tela)
@@ -281,6 +284,7 @@ def criar_aba(nome, icone_do_botao, ao_abrir=None):
 
 aba_inicio = criar_aba("Início", "inicio", lambda: mostrar_inicio())
 aba_temperaturas = criar_aba("Temperaturas", "temperatura", lambda: escolhas.atualizar())
+aba_discos = criar_aba("Discos", "discos", lambda: cartoes_dos_discos.atualizar())
 aba_historico = criar_aba("Histórico", "historico", lambda: historico.desenhar())
 aba_partidas = criar_aba("Partidas", "partidas", lambda: partidas.atualizar())
 aba_travamentos = criar_aba("Travamentos", "travamentos", lambda: travamentos.atualizar())
@@ -296,12 +300,18 @@ def abrir_temperaturas():
     abrir("Temperaturas")
 
 
+def abrir_discos():
+    abrir("Discos")
+
+
 def copiar_diagnostico():
     texto = f"Versão: {VERSAO}\nCPU: {nome_da_peca(cpu)}\nGPU: {nome_da_peca(gpu)}\n"
     for peca in sensores.Hardware:
         for sensor in peca.Sensors:
             if str(sensor.SensorType) == "Temperature":
                 texto += f"{peca.Name} | {sensor.Name} | {sensor.Value}\n"
+    for disco in discos.lista:
+        texto += f"{disco.nome} | {disco.modelo} | {disco.tipo or '?'} | {escrever_uso(disco)}\n"
     janela.clipboard_clear()
     janela.clipboard_append(texto)
     inicio.botao_diagnostico.configure(text="Copiado!")
@@ -319,7 +329,8 @@ psutil.cpu_percent()
 historico = AbaHistorico(aba_historico, temperaturas)
 pecas = [("Processador", nome_da_peca(cpu)), ("Placa de vídeo", nome_da_peca(gpu)), ("Memória RAM", "")]
 inicio = AbaInicio(aba_inicio, temperaturas, historico, pecas, abrir_temperaturas, lambda: webbrowser.open("https://pawnio.eu/"), copiar_diagnostico)
-sobreposicao = Sobreposicao(janela, aba_sobreposicao, temperaturas, abrir_temperaturas)
+sobreposicao = Sobreposicao(janela, aba_sobreposicao, temperaturas, discos, abrir_temperaturas, abrir_discos)
+cartoes_dos_discos = AbaDiscos(aba_discos, discos, sobreposicao.espiar_escolha)
 escolhas = AbaTemperaturas(aba_temperaturas, temperaturas, sobreposicao.espiar_escolha)
 jogos = AbaJogos(aba_jogos, recados, nome_da_peca(cpu), nome_da_peca(gpu))
 guias = AbaGuias(aba_guias, recados)
@@ -416,6 +427,7 @@ def atualizar():
     global uso_agora
     sensores.Update()
     temperaturas.atualizar()
+    discos.atualizar()
     memoria = psutil.virtual_memory()
     programas_cpu = leitor.ler()
     programas_gpu = leitor_gpu.ler(leitor.nomes)
@@ -435,6 +447,8 @@ def atualizar():
         mostrar_inicio()
     if na_tela("Temperaturas"):
         escolhas.atualizar()
+    if na_tela("Discos"):
+        cartoes_dos_discos.atualizar()
     if na_tela("Partidas"):
         partidas.atualizar()
     if na_tela("Travamentos"):
